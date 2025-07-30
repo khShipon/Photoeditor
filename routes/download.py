@@ -1,0 +1,89 @@
+from flask import Blueprint, request, jsonify, send_file
+from services.image_service import convert_image_format, generate_preview
+from utils.rate_limiter import limiter
+import os
+import base64
+
+download_bp = Blueprint('download', __name__)
+
+@download_bp.route('/download', methods=['GET'])
+@limiter.limit("20 per minute")
+def download_image():
+    """Download image with specified format and compression"""
+    try:
+        image_id = request.args.get('image_id')
+        format_type = request.args.get('format', 'PNG').upper()
+        quality = int(request.args.get('quality', 95))
+        
+        if not image_id:
+            return jsonify({'error': 'Image ID required'}), 400
+        
+        if format_type not in ['PNG', 'JPG', 'JPEG']:
+            return jsonify({'error': 'Invalid format. Use PNG, JPG, or JPEG'}), 400
+        
+        # Find the image file (check both uploads and processed folders)
+        input_path = None
+        for folder in ['processed', 'uploads']:
+            for ext in ['.png', '.jpg', '.jpeg']:
+                test_path = os.path.join(folder, f"{image_id}{ext}")
+                if os.path.exists(test_path):
+                    input_path = test_path
+                    break
+            if input_path:
+                break
+        
+        if not input_path:
+            return jsonify({'error': 'Image not found'}), 404
+        
+        # Convert format if needed
+        if format_type in ['JPG', 'JPEG']:
+            output_path = convert_image_format(input_path, 'JPEG', quality, image_id)
+        else:
+            output_path = convert_image_format(input_path, 'PNG', quality, image_id)
+        
+        # Return file for download
+        return send_file(
+            output_path,
+            as_attachment=True,
+            download_name=f"{image_id}.{format_type.lower()}"
+        )
+        
+    except Exception as e:
+        return jsonify({'error': f'Download failed: {str(e)}'}), 500
+
+@download_bp.route('/preview', methods=['GET'])
+@limiter.limit("30 per minute")
+def preview_image():
+    """Generate base64 preview of image"""
+    try:
+        image_id = request.args.get('image_id')
+        max_size = int(request.args.get('max_size', 300))
+        
+        if not image_id:
+            return jsonify({'error': 'Image ID required'}), 400
+        
+        # Find the image file (check both uploads and processed folders)
+        input_path = None
+        for folder in ['processed', 'uploads']:
+            for ext in ['.png', '.jpg', '.jpeg']:
+                test_path = os.path.join(folder, f"{image_id}{ext}")
+                if os.path.exists(test_path):
+                    input_path = test_path
+                    break
+            if input_path:
+                break
+        
+        if not input_path:
+            return jsonify({'error': 'Image not found'}), 404
+        
+        # Generate preview
+        base64_data = generate_preview(input_path, max_size)
+        
+        return jsonify({
+            'success': True,
+            'preview': base64_data,
+            'image_id': image_id
+        }), 200
+        
+    except Exception as e:
+        return jsonify({'error': f'Preview generation failed: {str(e)}'}), 500

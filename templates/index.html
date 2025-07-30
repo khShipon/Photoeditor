@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Photo Editor</title>
+    <link href="https://cdn.replit.com/agent/bootstrap-agent-dark-theme.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="{{ url_for('static', filename='style.css') }}" rel="stylesheet">
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container">
+            <a class="navbar-brand" href="#">
+                <i class="fas fa-magic me-2"></i>AI Photo Editor
+            </a>
+        </div>
+    </nav>
+
+    <div class="container mt-4">
+        <div class="row">
+            <!-- Upload Section -->
+            <div class="col-md-4">
+                <div class="card">
+                    <div class="card-header">
+                        <h5><i class="fas fa-upload me-2"></i>Upload Image</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-3">
+                            <input type="file" class="form-control" id="imageUpload" accept=".png,.jpg,.jpeg">
+                            <div class="form-text">Max size: 10MB. Formats: PNG, JPG, JPEG</div>
+                        </div>
+                        <button class="btn btn-primary w-100" onclick="uploadImage()">
+                            <i class="fas fa-cloud-upload-alt me-2"></i>Upload
+                        </button>
+                        <div class="mt-3">
+                            <div class="progress d-none" id="uploadProgress">
+                                <div class="progress-bar" role="progressbar" style="width: 0%"></div>
+                            </div>
+                            <div class="alert alert-info d-none" id="uploadStatus"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Current Image Info -->
+                <div class="card mt-3 d-none" id="imageInfo">
+                    <div class="card-header">
+                        <h5><i class="fas fa-info-circle me-2"></i>Current Image</h5>
+                    </div>
+                    <div class="card-body">
+                        <p><strong>ID:</strong> <span id="currentImageId"></span></p>
+                        <p><strong>File:</strong> <span id="currentFilename"></span></p>
+                        <p><strong>Size:</strong> <span id="currentFileSize"></span></p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Processing Tools -->
+            <div class="col-md-4">
+                <div class="card">
+                    <div class="card-header">
+                        <h5><i class="fas fa-tools me-2"></i>Processing Tools</h5>
+                    </div>
+                    <div class="card-body">
+                        <!-- Background Removal -->
+                        <div class="mb-3">
+                            <h6><i class="fas fa-cut me-2"></i>Background</h6>
+                            <div class="btn-group d-flex" role="group">
+                                <button class="btn btn-outline-primary" onclick="removeBackground()">
+                                    Remove BG
+                                </button>
+                                <button class="btn btn-outline-secondary" onclick="showColorPicker()">
+                                    Add Color
+                                </button>
+                            </div>
+                            <div class="mt-2 d-none" id="colorPicker">
+                                <div class="input-group">
+                                    <input type="color" class="form-control form-control-color" id="bgColor" value="#ffffff">
+                                    <button class="btn btn-outline-secondary" onclick="addBackgroundColor()">Apply</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Image Enhancement -->
+                        <div class="mb-3">
+                            <h6><i class="fas fa-adjust me-2"></i>Enhancement</h6>
+                            <div class="row">
+                                <div class="col-6">
+                                    <label class="form-label">Brightness</label>
+                                    <input type="range" class="form-range" id="brightness" min="0.1" max="3" step="0.1" value="1">
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label">Contrast</label>
+                                    <input type="range" class="form-range" id="contrast" min="0.1" max="3" step="0.1" value="1">
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label">Sharpness</label>
+                                    <input type="range" class="form-range" id="sharpness" min="0.1" max="3" step="0.1" value="1">
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label">Saturation</label>
+                                    <input type="range" class="form-range" id="saturation" min="0.1" max="3" step="0.1" value="1">
+                                </div>
+                            </div>
+                            <button class="btn btn-outline-primary w-100 mt-2" onclick="enhanceImage()">
+                                Apply Enhancement
+                            </button>
+                        </div>
+
+                        <!-- Filters -->
+                        <div class="mb-3">
+                            <h6><i class="fas fa-filter me-2"></i>Filters</h6>
+                            <select class="form-select" id="filterType">
+                                <option value="">Select Filter</option>
+                                <option value="grayscale">Grayscale</option>
+                                <option value="sepia">Sepia</option>
+                                <option value="blur">Blur</option>
+                                <option value="sharpen">Sharpen</option>
+                                <option value="gaussian_blur">Gaussian Blur</option>
+                            </select>
+                            <button class="btn btn-outline-primary w-100 mt-2" onclick="applyFilter()">
+                                Apply Filter
+                            </button>
+                        </div>
+
+                        <!-- Resize -->
+                        <div class="mb-3">
+                            <h6><i class="fas fa-expand-arrows-alt me-2"></i>Resize</h6>
+                            <div class="row">
+                                <div class="col-6">
+                                    <input type="number" class="form-control" id="resizeWidth" placeholder="Width">
+                                </div>
+                                <div class="col-6">
+                                    <input type="number" class="form-control" id="resizeHeight" placeholder="Height">
+                                </div>
+                            </div>
+                            <button class="btn btn-outline-primary w-100 mt-2" onclick="resizeImage()">
+                                Resize
+                            </button>
+                        </div>
+
+                        <!-- Transform -->
+                        <div class="mb-3">
+                            <h6><i class="fas fa-sync me-2"></i>Transform</h6>
+                            <div class="row">
+                                <div class="col-4">
+                                    <button class="btn btn-outline-secondary w-100" onclick="flipHorizontal()">
+                                        <i class="fas fa-arrows-alt-h"></i>
+                                    </button>
+                                </div>
+                                <div class="col-4">
+                                    <button class="btn btn-outline-secondary w-100" onclick="flipVertical()">
+                                        <i class="fas fa-arrows-alt-v"></i>
+                                    </button>
+                                </div>
+                                <div class="col-4">
+                                    <input type="number" class="form-control" id="rotateAngle" placeholder="Angle">
+                                </div>
+                            </div>
+                            <button class="btn btn-outline-primary w-100 mt-2" onclick="rotateImage()">
+                                Apply Transform
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Preview and Download -->
+            <div class="col-md-4">
+                <div class="card">
+                    <div class="card-header">
+                        <h5><i class="fas fa-eye me-2"></i>Preview</h5>
+                    </div>
+                    <div class="card-body text-center">
+                        <div id="imagePreview" class="mb-3">
+                            <div class="text-muted">
+                                <i class="fas fa-image fa-3x"></i>
+                                <p class="mt-2">No image uploaded</p>
+                            </div>
+                        </div>
+                        <div class="d-grid gap-2">
+                            <button class="btn btn-success" onclick="downloadImage('PNG')" disabled id="downloadBtn">
+                                <i class="fas fa-download me-2"></i>Download PNG
+                            </button>
+                            <button class="btn btn-outline-success" onclick="downloadImage('JPG')" disabled id="downloadJpgBtn">
+                                <i class="fas fa-download me-2"></i>Download JPG
+                            </button>
+                            <button class="btn btn-outline-info" onclick="refreshPreview()" disabled id="previewBtn">
+                                <i class="fas fa-refresh me-2"></i>Refresh Preview
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Text Overlay -->
+                <div class="card mt-3">
+                    <div class="card-header">
+                        <h5><i class="fas fa-font me-2"></i>Text Overlay</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-2">
+                            <input type="text" class="form-control" id="overlayText" placeholder="Enter text">
+                        </div>
+                        <div class="row mb-2">
+                            <div class="col-6">
+                                <input type="number" class="form-control" id="textX" placeholder="X position">
+                            </div>
+                            <div class="col-6">
+                                <input type="number" class="form-control" id="textY" placeholder="Y position">
+                            </div>
+                        </div>
+                        <div class="row mb-2">
+                            <div class="col-6">
+                                <input type="number" class="form-control" id="fontSize" value="20" placeholder="Font size">
+                            </div>
+                            <div class="col-6">
+                                <input type="color" class="form-control form-control-color" id="textColor" value="#000000">
+                            </div>
+                        </div>
+                        <button class="btn btn-outline-primary w-100" onclick="addTextOverlay()">
+                            Add Text
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Processing Status -->
+        <div class="row mt-4">
+            <div class="col-12">
+                <div class="alert alert-info d-none" id="processingStatus">
+                    <i class="fas fa-spinner fa-spin me-2"></i>Processing...
+                </div>
+                <div class="alert alert-success d-none" id="successStatus"></div>
+                <div class="alert alert-danger d-none" id="errorStatus"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
