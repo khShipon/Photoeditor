@@ -1,0 +1,91 @@
+Build a scalable and production-ready Python backend using FastAPI for an advanced online AI-powered photo editor. The backend should offer the following features through separate RESTful API endpoints. Ensure modular, secure, and efficient code using best practices.
+
+---
+
+📁 1. IMAGE UPLOAD MODULE
+- Endpoint: /upload
+- Accepts: PNG, JPG, JPEG (Max size: 10MB)
+- Stores the image temporarily in a `/uploads` folder
+- Returns the image ID or file path
+
+📤 2. AUTO BACKGROUND REMOVAL (AI)
+- Endpoint: /remove-bg
+- Use rembg (local) or remove.bg API (cloud) to automatically remove background
+- Accepts: uploaded image ID or file
+- Returns: background-removed transparent PNG
+
+🎨 3. BACKGROUND COLOR ADDER
+- Endpoint: /add-bg-color
+- Accepts: hex color code (e.g. #ffffff), image ID
+- Adds solid color in place of transparent background
+- Returns: PNG/JPG
+
+🖼 4. ADD CUSTOM BACKGROUND IMAGE
+- Endpoint: /add-bg-image
+- Accepts: two images (foreground and background)
+- Automatically fits foreground on top of background
+
+✂️ 5. IMAGE CROPPING
+- Endpoint: /crop
+- Accepts: image ID + coordinates (x, y, width, height)
+- Returns: cropped image
+
+📏 6. IMAGE RESIZING
+- Endpoint: /resize
+- Accepts: image ID + new width and height
+- Maintains aspect ratio if only one value is passed
+
+🔧 7. IMAGE ENHANCEMENT
+- Endpoint: /enhance
+- Features: Brightness, Contrast, Sharpness, Saturation
+- Use Pillow or OpenCV
+- Accepts enhancement levels (e.g. brightness=1.2)
+
+🪞 8. IMAGE FLIP & ROTATE
+- Endpoint: /transform
+- Accepts: flip (horizontal, vertical), rotate (angle)
+
+📝 9. TEXT OVERLAY ON IMAGE
+- Endpoint: /add-text
+- Accepts: text string, font size, color, position (x, y), font style
+- Returns image with rendered text overlay
+
+📐 10. IMAGE FILTERS
+- Endpoint: /filter
+- Filters: grayscale, sepia, blur, sharpen
+- Use OpenCV or PIL
+
+📥 11. DOWNLOAD IMAGE
+- Endpoint: /download
+- Parameters: format (PNG, JPG), compression (if JPG)
+- Returns downloadable file link or file stream
+
+👁 12. IMAGE PREVIEW (Base64)
+- Endpoint: /preview
+- Returns low-res base64 version for frontend previewing
+
+💾 13. SAVE & SESSION MANAGEMENT
+- Endpoint: /save-session
+- Stores user session with multiple image states (like undo/redo)
+- Optional Redis or SQLite support
+
+👤 14. USER AUTH (OPTIONAL)
+- Basic JWT-based login/signup for saving image history
+- Endpoint: /auth/login, /auth/register
+
+🔒 15. RATE LIMITING & FILE CLEANER
+- Limit max 10 API calls/min per IP
+- Delete temporary files after 1 hour automatically
+
+⚙️ 16. GENERAL CONFIGS
+- Add `.env` for API keys and configs
+- Enable CORS for frontend
+- Run with Uvicorn server
+- Folder structure:
+    /app
+      └── routes/
+      └── services/
+      └── utils/
+    /uploads
+    /processed
+    /static
