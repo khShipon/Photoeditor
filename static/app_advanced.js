@@ -57,6 +57,10 @@ async function autoUpload() {
         return;
     }
     
+    await autoUploadWithFile(file);
+}
+
+async function autoUploadWithFile(file) {
     if (!validateFile(file)) {
         return;
     }
@@ -66,12 +70,17 @@ async function autoUpload() {
     
     try {
         const formData = new FormData();
-        formData.append('image', file);
+        formData.append('file', file);
         
         const response = await fetch('/upload', {
             method: 'POST',
             body: formData
         });
+        
+        if (!response.ok) {
+            const errorText = await response.text();
+            throw new Error(`Upload failed: ${response.status} - ${errorText}`);
+        }
         
         const result = await response.json();
         console.log('Auto-upload result:', result);
@@ -97,7 +106,13 @@ async function autoUpload() {
         }
     } catch (error) {
         console.error('Auto-upload error:', error);
-        showError('Auto-upload failed: ' + error.message);
+        let errorMessage = 'Auto-upload failed';
+        
+        if (error.message) {
+            errorMessage += ': ' + error.message;
+        }
+        
+        showError(errorMessage);
     }
 }
 
@@ -145,10 +160,11 @@ function handleDrop(e) {
     if (files.length > 0) {
         const file = files[0];
         if (validateFile(file)) {
-            // Set the file to input and trigger auto-upload
+            // Set the file to input and trigger auto-upload directly with the file
             const fileInput = document.getElementById('imageUpload');
             fileInput.files = files;
-            autoUpload();
+            // Pass the file directly to avoid issues with file input
+            autoUploadWithFile(file);
         }
     }
 }
@@ -166,7 +182,8 @@ function setupPasteFunctionality() {
                     const dt = new DataTransfer();
                     dt.items.add(blob);
                     document.getElementById('imageUpload').files = dt.files;
-                    autoUpload();
+                    // Use the blob directly to avoid file input issues
+                    autoUploadWithFile(blob);
                     break;
                 }
             }
