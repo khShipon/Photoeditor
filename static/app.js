@@ -339,6 +339,7 @@ async function resizeImage() {
     
     const width = document.getElementById('resizeWidth').value;
     const height = document.getElementById('resizeHeight').value;
+    const unit = document.getElementById('sizeUnit').value;
     
     if (!width && !height) {
         showError('Please provide at least one dimension (width or height).');
@@ -348,9 +349,12 @@ async function resizeImage() {
     showProcessing('Resizing image...');
     
     try {
-        const requestData = { image_id: currentImageId };
-        if (width) requestData.width = parseInt(width);
-        if (height) requestData.height = parseInt(height);
+        const requestData = { 
+            image_id: currentImageId,
+            unit: unit
+        };
+        if (width) requestData.width = parseFloat(width);
+        if (height) requestData.height = parseFloat(height);
         
         const response = await fetch('/resize', {
             method: 'POST',
@@ -364,13 +368,47 @@ async function resizeImage() {
         
         if (result.success) {
             loadPreview();
-            showSuccess('Image resized successfully!');
+            showSuccess(`Image resized successfully to ${unit}!`);
         } else {
             showError(result.error || 'Image resizing failed');
         }
     } catch (error) {
         console.error('Resize error:', error);
         showError('Image resizing failed: ' + error.message);
+    }
+}
+
+// Auto enhance image
+async function autoEnhance() {
+    if (!currentImageId) {
+        showError('Please upload an image first.');
+        return;
+    }
+    
+    showProcessing('Auto-enhancing image...');
+    
+    try {
+        const response = await fetch('/auto-enhance', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                image_id: currentImageId
+            })
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            loadPreview();
+            showSuccess('Image auto-enhanced successfully!');
+        } else {
+            showError(result.error || 'Auto enhancement failed');
+        }
+    } catch (error) {
+        console.error('Auto enhance error:', error);
+        showError('Auto enhancement failed: ' + error.message);
     }
 }
 

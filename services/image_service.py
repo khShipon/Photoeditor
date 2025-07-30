@@ -172,3 +172,83 @@ def generate_preview(input_path, max_size):
                 return f"data:image/jpeg;base64,{img_str}"
     except Exception as e:
         raise Exception(f"Preview generation failed: {str(e)}")
+
+def resize_image_with_units(input_path, width, height, unit, image_id):
+    """Resize image with support for different units"""
+    try:
+        with Image.open(input_path) as img:
+            original_width, original_height = img.size
+            
+            # Convert to pixels based on unit
+            if unit == 'pixels':
+                pixel_width = width
+                pixel_height = height
+            elif unit == 'inches':
+                # Assume 300 DPI for conversion
+                dpi = 300
+                pixel_width = width * dpi if width else None
+                pixel_height = height * dpi if height else None
+            elif unit == 'cm':
+                # Convert CM to inches then to pixels (300 DPI)
+                cm_to_inch = 0.393701
+                dpi = 300
+                pixel_width = width * cm_to_inch * dpi if width else None
+                pixel_height = height * cm_to_inch * dpi if height else None
+            elif unit == 'percent':
+                # Calculate percentage of original dimensions
+                pixel_width = (original_width * width / 100) if width else None
+                pixel_height = (original_height * height / 100) if height else None
+            else:
+                raise Exception(f"Unsupported unit: {unit}")
+            
+            # Calculate missing dimension maintaining aspect ratio
+            if pixel_width and not pixel_height:
+                aspect_ratio = original_height / original_width
+                pixel_height = int(pixel_width * aspect_ratio)
+            elif pixel_height and not pixel_width:
+                aspect_ratio = original_width / original_height
+                pixel_width = int(pixel_height * aspect_ratio)
+            
+            # Resize image
+            resized_img = img.resize((int(pixel_width), int(pixel_height)), Image.Resampling.LANCZOS)
+            
+            # Save result
+            output_path = os.path.join('processed', f"{image_id}_resized.png")
+            resized_img.save(output_path, 'PNG')
+            
+            return output_path
+    except Exception as e:
+        raise Exception(f"Resize with units failed: {str(e)}")
+
+def auto_enhance_image(input_path, image_id):
+    """Automatically enhance image with optimal settings"""
+    try:
+        from PIL import ImageEnhance
+        
+        with Image.open(input_path) as img:
+            enhanced = img.copy()
+            
+            # Auto-enhance with optimal settings
+            # Brightness: slightly increase
+            brightness_enhancer = ImageEnhance.Brightness(enhanced)
+            enhanced = brightness_enhancer.enhance(1.1)
+            
+            # Contrast: increase moderately
+            contrast_enhancer = ImageEnhance.Contrast(enhanced)
+            enhanced = contrast_enhancer.enhance(1.2)
+            
+            # Sharpness: enhance slightly
+            sharpness_enhancer = ImageEnhance.Sharpness(enhanced)
+            enhanced = sharpness_enhancer.enhance(1.1)
+            
+            # Color/Saturation: enhance slightly
+            color_enhancer = ImageEnhance.Color(enhanced)
+            enhanced = color_enhancer.enhance(1.1)
+            
+            # Save result
+            output_path = os.path.join('processed', f"{image_id}_auto_enhanced.png")
+            enhanced.save(output_path, 'PNG')
+            
+            return output_path
+    except Exception as e:
+        raise Exception(f"Auto enhancement failed: {str(e)}")

@@ -58,23 +58,31 @@ def resize():
         image_id = data['image_id']
         width = data.get('width')
         height = data.get('height')
+        unit = data.get('unit', 'pixels')
         
         if not width and not height:
             return jsonify({'error': 'At least width or height required'}), 400
         
-        # Find the image file
+        # Find the most recent image file (processed or original)
         input_path = None
-        for ext in ['.png', '.jpg', '.jpeg']:
-            test_path = os.path.join('uploads', f"{image_id}{ext}")
-            if os.path.exists(test_path):
-                input_path = test_path
-                break
+        import glob
+        processed_files = glob.glob(os.path.join('processed', f"{image_id}_*"))
+        if processed_files:
+            processed_files.sort(key=os.path.getmtime, reverse=True)
+            input_path = processed_files[0]
+        
+        if not input_path:
+            for ext in ['.png', '.jpg', '.jpeg']:
+                test_path = os.path.join('uploads', f"{image_id}{ext}")
+                if os.path.exists(test_path):
+                    input_path = test_path
+                    break
         
         if not input_path:
             return jsonify({'error': 'Image not found'}), 404
         
-        # Resize image
-        output_path = resize_image(input_path, width, height, image_id)
+        # Resize image with units
+        output_path = resize_image_with_units(input_path, width, height, unit, image_id)
         
         return jsonify({
             'success': True,
@@ -123,6 +131,49 @@ def enhance():
         
     except Exception as e:
         return jsonify({'error': f'Enhancement failed: {str(e)}'}), 500
+
+@processing_bp.route('/auto-enhance', methods=['POST'])
+@limiter.limit("10 per minute")
+def auto_enhance():
+    """Automatically enhance image with optimal settings"""
+    try:
+        data = request.get_json()
+        
+        if not data or 'image_id' not in data:
+            return jsonify({'error': 'Image ID required'}), 400
+        
+        image_id = data['image_id']
+        
+        # Find the most recent image file (processed or original)
+        input_path = None
+        import glob
+        processed_files = glob.glob(os.path.join('processed', f"{image_id}_*"))
+        if processed_files:
+            processed_files.sort(key=os.path.getmtime, reverse=True)
+            input_path = processed_files[0]
+        
+        if not input_path:
+            for ext in ['.png', '.jpg', '.jpeg']:
+                test_path = os.path.join('uploads', f"{image_id}{ext}")
+                if os.path.exists(test_path):
+                    input_path = test_path
+                    break
+        
+        if not input_path:
+            return jsonify({'error': 'Image not found'}), 404
+        
+        # Auto enhance image
+        from services.image_service import auto_enhance_image
+        output_path = auto_enhance_image(input_path, image_id)
+        
+        return jsonify({
+            'success': True,
+            'output_path': output_path,
+            'image_id': image_id
+        }), 200
+        
+    except Exception as e:
+        return jsonify({'error': f'Auto enhancement failed: {str(e)}'}), 500
 
 @processing_bp.route('/transform', methods=['POST'])
 @limiter.limit("10 per minute")

@@ -58,13 +58,24 @@ def add_bg_color():
         if not color.startswith('#') or len(color) != 7:
             return jsonify({'error': 'Invalid hex color format'}), 400
         
-        # Find the image file
+        # Find the most recent image file (processed or original)
         input_path = None
-        for ext in ['.png', '.jpg', '.jpeg']:
-            test_path = os.path.join('uploads', f"{image_id}{ext}")
-            if os.path.exists(test_path):
-                input_path = test_path
-                break
+        
+        # First check for processed files (likely background removed)
+        import glob
+        processed_files = glob.glob(os.path.join('processed', f"{image_id}_*"))
+        if processed_files:
+            # Sort by modification time, newest first
+            processed_files.sort(key=os.path.getmtime, reverse=True)
+            input_path = processed_files[0]
+        
+        # If no processed files, use original upload
+        if not input_path:
+            for ext in ['.png', '.jpg', '.jpeg']:
+                test_path = os.path.join('uploads', f"{image_id}{ext}")
+                if os.path.exists(test_path):
+                    input_path = test_path
+                    break
         
         if not input_path:
             return jsonify({'error': 'Image not found'}), 404

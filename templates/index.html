@@ -126,17 +126,34 @@
                         <!-- Resize -->
                         <div class="mb-3">
                             <h6><i class="fas fa-expand-arrows-alt me-2"></i>Resize</h6>
-                            <div class="row">
-                                <div class="col-6">
+                            <div class="row mb-2">
+                                <div class="col-4">
                                     <input type="number" class="form-control" id="resizeWidth" placeholder="Width">
                                 </div>
-                                <div class="col-6">
+                                <div class="col-4">
                                     <input type="number" class="form-control" id="resizeHeight" placeholder="Height">
                                 </div>
+                                <div class="col-4">
+                                    <select class="form-select" id="sizeUnit">
+                                        <option value="pixels">Pixels</option>
+                                        <option value="inches">Inches</option>
+                                        <option value="cm">CM</option>
+                                        <option value="percent">%</option>
+                                    </select>
+                                </div>
                             </div>
-                            <button class="btn btn-outline-primary w-100 mt-2" onclick="resizeImage()">
-                                Resize
-                            </button>
+                            <div class="row">
+                                <div class="col-6">
+                                    <button class="btn btn-outline-primary w-100" onclick="resizeImage()">
+                                        Resize
+                                    </button>
+                                </div>
+                                <div class="col-6">
+                                    <button class="btn btn-outline-info w-100" onclick="autoEnhance()">
+                                        Auto Enhance
+                                    </button>
+                                </div>
+                            </div>
                         </div>
 
                         <!-- Transform -->
