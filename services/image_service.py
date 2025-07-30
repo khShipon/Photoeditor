@@ -153,20 +153,22 @@ def generate_preview(input_path, max_size):
             # Calculate new size maintaining aspect ratio
             img.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
             
-            # Convert to RGB if necessary
-            if img.mode in ('RGBA', 'LA', 'P'):
-                background = Image.new('RGB', img.size, (255, 255, 255))
-                if img.mode == 'P':
-                    img = img.convert('RGBA')
-                if img.mode in ('RGBA', 'LA'):
-                    background.paste(img, mask=img.split()[-1])
-                img = background
-            
-            # Convert to base64
-            buffer = io.BytesIO()
-            img.save(buffer, format='JPEG', quality=85)
-            img_str = base64.b64encode(buffer.getvalue()).decode()
-            
-            return f"data:image/jpeg;base64,{img_str}"
+            # Preserve transparency for PNG files
+            if img.mode in ('RGBA', 'LA') or 'transparency' in img.info:
+                # Save as PNG to preserve transparency
+                buffer = io.BytesIO()
+                img.save(buffer, format='PNG')
+                img_str = base64.b64encode(buffer.getvalue()).decode()
+                return f"data:image/png;base64,{img_str}"
+            else:
+                # Convert to RGB for JPEG
+                if img.mode in ('P', 'L'):
+                    img = img.convert('RGB')
+                
+                # Convert to base64
+                buffer = io.BytesIO()
+                img.save(buffer, format='JPEG', quality=85)
+                img_str = base64.b64encode(buffer.getvalue()).decode()
+                return f"data:image/jpeg;base64,{img_str}"
     except Exception as e:
         raise Exception(f"Preview generation failed: {str(e)}")
