@@ -691,14 +691,14 @@ async function loadPreview() {
     console.log('Loading preview for image:', currentImageId);
     
     try {
-        const response = await fetch(`/preview/${currentImageId}`);
+        const response = await fetch(`/preview?image_id=${currentImageId}&t=${Date.now()}`);
         const result = await response.json();
         
-        console.log('Preview response received');
+        console.log('Preview response received:', result);
         
         if (result.success) {
             const previewDiv = document.getElementById('imagePreview');
-            previewDiv.innerHTML = `<img src="${result.preview_data}" alt="Preview" class="img-fluid preview-image">`;
+            previewDiv.innerHTML = `<img src="${result.preview}" alt="Preview" class="img-fluid preview-image">`;
             
             // Enable download buttons
             document.getElementById('downloadBtn').disabled = false;
