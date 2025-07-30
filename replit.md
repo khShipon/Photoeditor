@@ -109,3 +109,27 @@ Preferred communication style: Simple, everyday language.
 - No database dependency makes initial deployment simple but limits advanced features
 
 The system prioritizes simplicity and functionality over enterprise-grade scalability, making it ideal for prototyping and small to medium-scale deployments.
+
+## Recent Changes (July 30, 2025)
+
+### Advanced Features Implementation
+- **Auto-Upload System**: File input now automatically uploads images on selection, with drag & drop and paste (Ctrl+V) support
+- **Undo/Redo System**: Complete history tracking with Ctrl+Z/Ctrl+Y keyboard shortcuts and visual buttons
+- **Live Preview Enhancement**: Real-time CSS filter preview for brightness/contrast/saturation/sharpness adjustments
+- **Quality Upscaler**: Professional image upscaling targeting ~1MB output with sharpening and contrast enhancement
+- **Layer System**: Local storage-based layer management with individual layer deletion and visibility toggles
+- **Mobile Responsive Design**: Complete responsive layout with optimized touch interactions and accessibility features
+
+### Technical Enhancements
+- **Enhanced JavaScript**: Migrated to `app_advanced.js` with comprehensive feature set
+- **Layer Management**: JSON-based layer storage in localStorage with full CRUD operations
+- **History System**: 20-step undo/redo with state management and UI button controls
+- **CSS Framework**: Added `style.css` with mobile-first responsive design and accessibility improvements
+- **Backend Extensions**: Added `/upscale` endpoint with professional-grade image enhancement algorithms
+
+### User Experience Improvements
+- **Zero-Click Upload**: Images upload automatically when selected from gallery or desktop
+- **Live Feedback**: Real-time preview of enhancement adjustments before applying
+- **Touch Optimization**: Mobile-friendly form controls and button sizing
+- **Keyboard Shortcuts**: Professional editing shortcuts (Ctrl+Z, Ctrl+Y, Ctrl+V)
+- **Visual Layer Management**: Intuitive layer panel with icons and controls

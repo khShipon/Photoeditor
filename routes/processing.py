@@ -175,6 +175,49 @@ def auto_enhance():
     except Exception as e:
         return jsonify({'error': f'Auto enhancement failed: {str(e)}'}), 500
 
+@processing_bp.route('/upscale', methods=['POST'])
+@limiter.limit("5 per minute")
+def upscale():
+    """Upscale image quality for professional printing"""
+    try:
+        data = request.get_json()
+        
+        if not data or 'image_id' not in data:
+            return jsonify({'error': 'Image ID required'}), 400
+        
+        image_id = data['image_id']
+        
+        # Find the most recent image file (processed or original)
+        input_path = None
+        import glob
+        processed_files = glob.glob(os.path.join('processed', f"{image_id}_*"))
+        if processed_files:
+            processed_files.sort(key=os.path.getmtime, reverse=True)
+            input_path = processed_files[0]
+        
+        if not input_path:
+            for ext in ['.png', '.jpg', '.jpeg']:
+                test_path = os.path.join('uploads', f"{image_id}{ext}")
+                if os.path.exists(test_path):
+                    input_path = test_path
+                    break
+        
+        if not input_path:
+            return jsonify({'error': 'Image not found'}), 404
+        
+        # Upscale image
+        from services.image_service import upscale_image_quality
+        output_path = upscale_image_quality(input_path, image_id)
+        
+        return jsonify({
+            'success': True,
+            'output_path': output_path,
+            'image_id': image_id
+        }), 200
+        
+    except Exception as e:
+        return jsonify({'error': f'Upscaling failed: {str(e)}'}), 500
+
 @processing_bp.route('/transform', methods=['POST'])
 @limiter.limit("10 per minute")
 def transform():

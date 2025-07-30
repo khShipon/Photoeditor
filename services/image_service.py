@@ -252,3 +252,68 @@ def auto_enhance_image(input_path, image_id):
             return output_path
     except Exception as e:
         raise Exception(f"Auto enhancement failed: {str(e)}")
+
+def upscale_image_quality(input_path, image_id):
+    """Upscale image quality for professional printing (targeting ~1MB output)"""
+    try:
+        with Image.open(input_path) as img:
+            # Get original dimensions
+            original_width, original_height = img.size
+            original_size = os.path.getsize(input_path)
+            
+            # Calculate target dimensions for ~1MB file
+            # Use a multiplier based on current file size
+            if original_size < 100000:  # Less than 100KB
+                scale_factor = 3.0
+            elif original_size < 500000:  # Less than 500KB
+                scale_factor = 2.0
+            else:
+                scale_factor = 1.5
+            
+            new_width = int(original_width * scale_factor)
+            new_height = int(original_height * scale_factor)
+            
+            # Upscale using LANCZOS for high quality
+            upscaled = img.resize((new_width, new_height), Image.Resampling.LANCZOS)
+            
+            # Apply additional sharpening for print quality
+            from PIL import ImageEnhance, ImageFilter
+            
+            # Enhance sharpness
+            sharpness_enhancer = ImageEnhance.Sharpness(upscaled)
+            upscaled = sharpness_enhancer.enhance(1.2)
+            
+            # Apply unsharp mask for professional quality
+            upscaled = upscaled.filter(ImageFilter.UnsharpMask(radius=1, percent=150, threshold=3))
+            
+            # Enhance contrast slightly for better print quality
+            contrast_enhancer = ImageEnhance.Contrast(upscaled)
+            upscaled = contrast_enhancer.enhance(1.1)
+            
+            # Save with high quality settings
+            output_path = os.path.join('processed', f"{image_id}_upscaled.png")
+            
+            # For PNG, use maximum compression without quality loss
+            if upscaled.mode in ('RGBA', 'LA') or 'transparency' in upscaled.info:
+                upscaled.save(output_path, 'PNG', optimize=True)
+            else:
+                # For non-transparent images, save as high-quality JPEG if that results in better size
+                jpg_path = os.path.join('processed', f"{image_id}_upscaled.jpg")
+                upscaled.convert('RGB').save(jpg_path, 'JPEG', quality=95, optimize=True)
+                
+                # Choose the format that gives better quality/size ratio
+                if os.path.exists(jpg_path):
+                    jpg_size = os.path.getsize(jpg_path)
+                    upscaled.save(output_path, 'PNG', optimize=True)
+                    png_size = os.path.getsize(output_path)
+                    
+                    # Use JPEG if it's smaller and still good quality
+                    if jpg_size < png_size and jpg_size > 800000:  # At least 800KB for good quality
+                        os.remove(output_path)
+                        output_path = jpg_path
+                    else:
+                        os.remove(jpg_path)
+            
+            return output_path
+    except Exception as e:
+        raise Exception(f"Image upscaling failed: {str(e)}")
