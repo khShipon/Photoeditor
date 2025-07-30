@@ -780,7 +780,7 @@ async function downloadImage(format) {
     }
     
     try {
-        const response = await fetch(`/download/${currentImageId}?format=${format}`);
+        const response = await fetch(`/download?image_id=${currentImageId}&format=${format}&quality=95`);
         
         if (response.ok) {
             const blob = await response.blob();
