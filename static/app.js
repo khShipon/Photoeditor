@@ -144,11 +144,14 @@ async function loadPreview() {
     if (!currentImageId) return;
     
     try {
-        const response = await fetch(`/preview?image_id=${currentImageId}`);
+        console.log('Loading preview for image:', currentImageId);
+        const response = await fetch(`/preview?image_id=${currentImageId}&t=${Date.now()}`);
         const result = await response.json();
+        console.log('Preview response received');
         
         if (result.success) {
             displayPreview(result.preview);
+            console.log('Preview updated successfully');
         } else {
             showError('Failed to load preview');
         }
@@ -187,6 +190,7 @@ async function removeBackground() {
         const result = await response.json();
         
         if (result.success) {
+            console.log('Background removal successful, refreshing preview...');
             loadPreview();
             showSuccess('Background removed successfully!');
         } else {

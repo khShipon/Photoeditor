@@ -62,16 +62,24 @@ def preview_image():
         if not image_id:
             return jsonify({'error': 'Image ID required'}), 400
         
-        # Find the image file (check both uploads and processed folders)
+        # Find the image file (check processed folder first for latest version)
         input_path = None
-        for folder in ['processed', 'uploads']:
+        
+        # First, try to find the most recent processed file
+        import glob
+        processed_files = glob.glob(os.path.join('processed', f"{image_id}_*"))
+        if processed_files:
+            # Sort by modification time, newest first
+            processed_files.sort(key=os.path.getmtime, reverse=True)
+            input_path = processed_files[0]
+        
+        # If no processed files, look for original upload
+        if not input_path:
             for ext in ['.png', '.jpg', '.jpeg']:
-                test_path = os.path.join(folder, f"{image_id}{ext}")
+                test_path = os.path.join('uploads', f"{image_id}{ext}")
                 if os.path.exists(test_path):
                     input_path = test_path
                     break
-            if input_path:
-                break
         
         if not input_path:
             return jsonify({'error': 'Image not found'}), 404
