@@ -36,7 +36,10 @@ def upload_image():
             return jsonify({'error': 'File too large. Maximum size is 10MB'}), 400
         
         # Generate unique filename
-        file_extension = os.path.splitext(secure_filename(file.filename))[1]
+        if file.filename:
+            file_extension = os.path.splitext(secure_filename(file.filename))[1]
+        else:
+            file_extension = '.png'  # Default extension
         unique_id = str(uuid.uuid4())
         filename = f"{unique_id}{file_extension}"
         

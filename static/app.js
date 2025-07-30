@@ -89,12 +89,15 @@ async function uploadImage() {
     showProgress(0);
     
     try {
+        console.log('Starting upload...');
         const response = await fetch('/upload', {
             method: 'POST',
             body: formData
         });
         
+        console.log('Upload response:', response);
         const result = await response.json();
+        console.log('Upload result:', result);
         
         if (result.success) {
             currentImageId = result.image_id;
