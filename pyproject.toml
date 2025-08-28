@@ -16,4 +16,5 @@ dependencies = [
     "schedule>=1.2.2",
     "flask-limiter>=3.12",
     "pillow>=11.3.0",
+    "opencv-python>=4.10.0.84",
 ]

@@ -1,8 +1,9 @@
 from flask import Blueprint, request, jsonify
-from services.image_service import crop_image, resize_image, transform_image
+from services.image_service import crop_image, resize_image, transform_image, resize_image_with_units
 from services.enhancement_service import enhance_image
 from services.filter_service import apply_filter
 from services.text_service import add_text_overlay
+from services.layer_service import apply_layer_positioning
 from utils.rate_limiter import limiter
 import os
 
@@ -332,3 +333,51 @@ def add_text():
         
     except Exception as e:
         return jsonify({'error': f'Text overlay failed: {str(e)}'}), 500
+
+@processing_bp.route('/apply-layers', methods=['POST'])
+@limiter.limit("10 per minute")
+def apply_layers():
+    """Apply layer positioning to image (e.g., text overlays at specific positions)"""
+    try:
+        data = request.get_json()
+        
+        required_fields = ['image_id', 'layers']
+        if not data or not all(field in data for field in required_fields):
+            return jsonify({'error': 'Image ID and layers data required'}), 400
+        
+        image_id = data['image_id']
+        layers = data['layers']
+        
+        # Find the image file (check processed folder first for latest version)
+        input_path = None
+        
+        # First, try to find the most recent processed file
+        import glob
+        processed_files = glob.glob(os.path.join('processed', f"{image_id}_*"))
+        if processed_files:
+            # Sort by modification time, newest first
+            processed_files.sort(key=os.path.getmtime, reverse=True)
+            input_path = processed_files[0]
+        
+        # If no processed files, look for original upload
+        if not input_path:
+            for ext in ['.png', '.jpg', '.jpeg']:
+                test_path = os.path.join('uploads', f"{image_id}{ext}")
+                if os.path.exists(test_path):
+                    input_path = test_path
+                    break
+        
+        if not input_path:
+            return jsonify({'error': 'Image not found'}), 404
+        
+        # Apply layer positioning
+        output_path = apply_layer_positioning(input_path, layers, image_id)
+        
+        return jsonify({
+            'success': True,
+            'output_path': output_path,
+            'image_id': image_id
+        }), 200
+        
+    except Exception as e:
+        return jsonify({'error': f'Layer positioning failed: {str(e)}'}), 500

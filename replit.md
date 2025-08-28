@@ -1,4 +1,30 @@
-# AI Photo Editor Backend
+# AI Photo Editor
+
+**Type of app:**  
+A full-stack AI-powered photo editor web application.  
+- **Backend:** Flask REST API (Python) for image upload, processing, enhancement, background removal, filters, text overlay, and more.
+- **Frontend:** Responsive web UI (HTML/CSS/JS) served by Flask.
+
+**How to run locally:**
+1. Install dependencies (Python 3.11+):
+   ```
+   pip install -r requirements.txt
+   ```
+   or
+   ```
+   pip install -e .
+   ```
+2. Start the backend server:
+   ```
+   python main.py
+   ```
+3. Open your browser and go to:
+   ```
+   http://localhost:5000
+   ```
+   The frontend UI will be available there.
+
+---
 
 ## Overview
 

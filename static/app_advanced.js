@@ -1,4 +1,5 @@
 // Advanced AI Photo Editor with all requested features
+console.log('app_advanced.js loaded');
 // Global variables for advanced functionality
 let currentImageId = null;
 let currentFilename = null;
@@ -7,6 +8,22 @@ let redoStack = [];
 let layers = [];
 let originalImageData = null;
 let livePreviewTimer = null;
+let currentTool = 'move';
+
+// Crop tool variables
+let cropControls = null;
+let cropBox = null;
+let isCropping = false;
+let isResizing = false;
+let isDragging = false;
+let cropStartX, cropStartY, cropStartWidth, cropStartHeight;
+let resizeHandle = null;
+
+// Globals for Move Tool
+let isMovingLayer = false;
+let activeLayerElement = null;
+let layerOffsetX, layerOffsetY;
+
 let currentEnhancementValues = {
     brightness: 1.0,
     contrast: 1.0,
@@ -35,6 +52,9 @@ document.addEventListener('DOMContentLoaded', function() {
     
     // Initialize enhancement value displays
     updateEnhancementDisplays();
+
+    // Force hide progress on page load
+    hideProgress();
 });
 
 // 1. AUTO-UPLOAD FUNCTIONALITY
@@ -67,18 +87,29 @@ async function autoUploadWithFile(file) {
     
     console.log('Starting auto-upload...');
     showProcessing('Auto-uploading image...');
+    updateProgress(0);
     
     try {
         const formData = new FormData();
         formData.append('file', file);
+        
+        // Simulate progress updates
+        const progressInterval = setInterval(() => {
+            const currentProgress = Math.min(90, Math.random() * 100);
+            updateProgress(Math.floor(currentProgress));
+        }, 200);
         
         const response = await fetch('/upload', {
             method: 'POST',
             body: formData
         });
         
+        clearInterval(progressInterval);
+        updateProgress(100);
+        
         if (!response.ok) {
             const errorText = await response.text();
+            hideProgress();
             throw new Error(`Upload failed: ${response.status} - ${errorText}`);
         }
         
@@ -100,44 +131,37 @@ async function autoUploadWithFile(file) {
             updateImageInfo(result);
             await loadPreview();
             
-            showSuccess('Image auto-uploaded successfully!');
+            hideProgress();
+            showSuccess('Image uploaded successfully!');
         } else {
-            showError(result.error || 'Auto-upload failed');
+            hideProgress();
+            showError(result.error || 'Upload failed');
         }
     } catch (error) {
-        console.error('Auto-upload error:', error);
-        let errorMessage = 'Auto-upload failed';
-        
-        if (error.message) {
-            errorMessage += ': ' + error.message;
-        }
-        
-        showError(errorMessage);
+        hideProgress();
+        console.error('Upload error:', error);
+        showError('Upload failed: ' + error.message);
     }
 }
 
 // 2. DRAG AND DROP FUNCTIONALITY
 function setupDragAndDrop() {
+    const canvasArea = document.querySelector('.canvas-area');
     const uploadZone = document.getElementById('uploadZone');
-    const body = document.body;
     
-    // Prevent default drag behaviors
-    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
-        body.addEventListener(eventName, preventDefaults, false);
-        uploadZone.addEventListener(eventName, preventDefaults, false);
-    });
+    if (canvasArea) {
+        canvasArea.addEventListener('dragover', preventDefaults);
+        canvasArea.addEventListener('dragenter', highlight);
+        canvasArea.addEventListener('dragleave', unhighlight);
+        canvasArea.addEventListener('drop', handleDrop);
+    }
     
-    // Highlight drop zone when item is dragged over it
-    ['dragenter', 'dragover'].forEach(eventName => {
-        uploadZone.addEventListener(eventName, highlight, false);
-    });
-    
-    ['dragleave', 'drop'].forEach(eventName => {
-        uploadZone.addEventListener(eventName, unhighlight, false);
-    });
-    
-    // Handle dropped files
-    uploadZone.addEventListener('drop', handleDrop, false);
+    if (uploadZone) {
+        uploadZone.addEventListener('dragover', preventDefaults);
+        uploadZone.addEventListener('dragenter', highlight);
+        uploadZone.addEventListener('dragleave', unhighlight);
+        uploadZone.addEventListener('drop', handleDrop);
+    }
 }
 
 function preventDefaults(e) {
@@ -146,25 +170,35 @@ function preventDefaults(e) {
 }
 
 function highlight(e) {
-    document.getElementById('uploadZone').classList.add('dragover');
+    const canvasArea = document.querySelector('.canvas-area');
+    if (canvasArea) {
+        canvasArea.style.border = '2px dashed var(--accent-blue)';
+        canvasArea.style.backgroundColor = 'rgba(0, 120, 212, 0.1)';
+    }
 }
 
 function unhighlight(e) {
-    document.getElementById('uploadZone').classList.remove('dragover');
+    const canvasArea = document.querySelector('.canvas-area');
+    if (canvasArea) {
+        canvasArea.style.border = '';
+        canvasArea.style.backgroundColor = '';
+    }
 }
 
 function handleDrop(e) {
-    const dt = e.dataTransfer;
-    const files = dt.files;
+    preventDefaults(e);
+    unhighlight(e);
     
+    const files = e.dataTransfer.files;
     if (files.length > 0) {
         const file = files[0];
         if (validateFile(file)) {
-            // Set the file to input and trigger auto-upload directly with the file
+            // Set the file to the file input
             const fileInput = document.getElementById('imageUpload');
-            fileInput.files = files;
-            // Pass the file directly to avoid issues with file input
-            autoUploadWithFile(file);
+            if (fileInput) {
+                fileInput.files = files;
+                autoUploadWithFile(file);
+            }
         }
     }
 }
@@ -194,73 +228,431 @@ function setupPasteFunctionality() {
 // 4. KEYBOARD SHORTCUTS (UNDO/REDO)
 function setupKeyboardShortcuts() {
     document.addEventListener('keydown', function(e) {
-        // Ctrl+Z for undo
-        if (e.ctrlKey && e.key === 'z' && !e.shiftKey) {
+        // Undo: Ctrl+Z
+        if (e.ctrlKey && e.key === 'z') {
             e.preventDefault();
             undoAction();
         }
         
-        // Ctrl+Y or Ctrl+Shift+Z for redo
-        if (e.ctrlKey && (e.key === 'y' || (e.key === 'z' && e.shiftKey))) {
+        // Redo: Ctrl+Y or Ctrl+Shift+Z
+        if ((e.ctrlKey && e.key === 'y') || (e.ctrlKey && e.shiftKey && e.key === 'Z')) {
             e.preventDefault();
             redoAction();
         }
     });
 }
 
-// UNDO/REDO SYSTEM
-function saveToHistory(action) {
-    if (currentImageId) {
-        undoStack.push({
-            imageId: currentImageId,
-            action: action,
-            timestamp: Date.now(),
-            layers: JSON.parse(JSON.stringify(layers))
+function initCropTool() {
+    if (!currentImageId) return;
+    cropControls = document.getElementById('cropControls');
+    cropBox = document.getElementById('cropBox');
+
+    cropControls.classList.remove('d-none');
+    isCropping = true;
+
+    // Reset crop box to a default position/size
+    const previewEl = document.getElementById('imagePreview').querySelector('img');
+    if (!previewEl) return;
+
+    const previewRect = previewEl.getBoundingClientRect();
+    const containerRect = document.querySelector('.canvas-container').getBoundingClientRect();
+
+    const initialSize = Math.min(previewRect.width, previewRect.height) * 0.8;
+    const initialLeft = (containerRect.width - initialSize) / 2;
+    const initialTop = (containerRect.height - initialSize) / 2;
+
+    Object.assign(cropBox.style, {
+        left: `${initialLeft}px`,
+        top: `${initialTop}px`,
+        width: `${initialSize}px`,
+        height: `${initialSize}px`,
+    });
+
+    // Add event listeners for drag and resize
+    cropBox.addEventListener('mousedown', dragStart);
+    document.querySelectorAll('.crop-handle').forEach(handle => {
+        handle.addEventListener('mousedown', resizeStart);
+    });
+}
+
+function cleanupCropTool() {
+    if (cropControls) {
+        cropControls.classList.add('d-none');
+    }
+    isCropping = false;
+    // Remove event listeners
+    if (cropBox) {
+        cropBox.removeEventListener('mousedown', dragStart);
+        document.querySelectorAll('.crop-handle').forEach(handle => {
+            handle.removeEventListener('mousedown', resizeStart);
         });
+    }
+    document.removeEventListener('mousemove', dragMove);
+    document.removeEventListener('mouseup', dragEnd);
+    document.removeEventListener('mousemove', resizeMove);
+    document.removeEventListener('mouseup', resizeEnd);
+}
+
+function applyCrop() {
+    if (!isCropping || !cropBox) return;
+
+    const previewImg = document.getElementById('imagePreview').querySelector('img');
+    if (!previewImg) {
+        showError('Cannot apply crop: No image found.');
+        return;
+    }
+
+    const originalWidth = parseInt(previewImg.dataset.originalWidth, 10);
+    const originalHeight = parseInt(previewImg.dataset.originalHeight, 10);
+    const previewWidth = previewImg.clientWidth;
+    const previewHeight = previewImg.clientHeight;
+
+    const scaleX = originalWidth / previewWidth;
+    const scaleY = originalHeight / previewHeight;
+
+    const cropX = Math.round(cropBox.offsetLeft * scaleX);
+    const cropY = Math.round(cropBox.offsetTop * scaleY);
+    const cropWidth = Math.round(cropBox.offsetWidth * scaleX);
+    const cropHeight = Math.round(cropBox.offsetHeight * scaleY);
+
+    const cropData = {
+        image_id: currentImageId,
+        x: cropX,
+        y: cropY,
+        width: cropWidth,
+        height: cropHeight
+    };
+
+    showProcessing('Cropping image...');
+
+    const previousState = { image_url: previewImg.src };
+
+    fetch('/crop', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(cropData),
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            showSuccess('Image cropped successfully!');
+            const newState = { image_url: data.output_path };
+            saveToHistory('crop', 'Crop Image', previousState, newState);
+            loadPreview(); // Reload the preview with the cropped image
+        } else {
+            showError(data.error || 'Failed to crop image.');
+        }
+    })
+    .catch(error => {
+        console.error('Crop error:', error);
+        showError('An error occurred during cropping.');
+    })
+    .finally(() => {
+        cleanupCropTool();
+        selectTool('move');
+    });
+}
+
+// --- Drag Logic ---
+function dragStart(e) {
+    if (e.target.classList.contains('crop-handle')) return;
+    e.preventDefault();
+    isDragging = true;
+    cropStartX = e.clientX - cropBox.offsetLeft;
+    cropStartY = e.clientY - cropBox.offsetTop;
+    document.addEventListener('mousemove', dragMove);
+    document.addEventListener('mouseup', dragEnd);
+}
+
+function dragMove(e) {
+    if (!isDragging) return;
+    const newLeft = e.clientX - cropStartX;
+    const newTop = e.clientY - cropStartY;
+    cropBox.style.left = `${newLeft}px`;
+    cropBox.style.top = `${newTop}px`;
+}
+
+function dragEnd() {
+    isDragging = false;
+    document.removeEventListener('mousemove', dragMove);
+    document.removeEventListener('mouseup', dragEnd);
+}
+
+// --- Resize Logic ---
+function resizeStart(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    isResizing = true;
+    resizeHandle = e.target;
+    const rect = cropBox.getBoundingClientRect();
+    cropStartX = e.clientX;
+    cropStartY = e.clientY;
+    cropStartWidth = rect.width;
+    cropStartHeight = rect.height;
+    document.addEventListener('mousemove', resizeMove);
+    document.addEventListener('mouseup', resizeEnd);
+}
+
+function resizeMove(e) {
+    if (!isResizing) return;
+    const dx = e.clientX - cropStartX;
+    const dy = e.clientY - cropStartY;
+
+    let newWidth = cropStartWidth;
+    let newHeight = cropStartHeight;
+    let newLeft = cropBox.offsetLeft;
+    let newTop = cropBox.offsetTop;
+
+    if (resizeHandle.id.includes('e')) {
+        newWidth = cropStartWidth + dx;
+    }
+    if (resizeHandle.id.includes('w')) {
+        newWidth = cropStartWidth - dx;
+        newLeft += dx;
+    }
+    if (resizeHandle.id.includes('s')) {
+        newHeight = cropStartHeight + dy;
+    }
+    if (resizeHandle.id.includes('n')) {
+        newHeight = cropStartHeight - dy;
+        newTop += dy;
+    }
+
+    cropBox.style.width = `${newWidth}px`;
+    cropBox.style.height = `${newHeight}px`;
+    cropBox.style.left = `${newLeft}px`;
+    cropBox.style.top = `${newTop}px`;
+}
+
+function resizeEnd() {
+    isResizing = false;
+    document.removeEventListener('mousemove', resizeMove);
+    document.removeEventListener('mouseup', resizeEnd);
+}
+
+function cancelCrop() {
+    console.log('Canceling crop...');
+    cleanupCropTool();
+    selectTool('move');
+}
+
+// 7. MOVE TOOL LOGIC
+function initMoveTool() {
+    const layerElements = document.querySelectorAll('.layer-element');
+    layerElements.forEach(el => {
+        el.style.cursor = 'move';
+        el.addEventListener('mousedown', layerDragStart);
+    });
+}
+
+function cleanupMoveTool() {
+    const layerElements = document.querySelectorAll('.layer-element');
+    layerElements.forEach(el => {
+        el.style.cursor = 'default';
+        el.removeEventListener('mousedown', layerDragStart);
+    });
+}
+
+function layerDragStart(e) {
+    e.preventDefault();
+    isMovingLayer = true;
+    activeLayerElement = e.target;
+
+    const previewRect = document.getElementById('imagePreview').getBoundingClientRect();
+    layerOffsetX = e.clientX - activeLayerElement.getBoundingClientRect().left;
+    layerOffsetY = e.clientY - activeLayerElement.getBoundingClientRect().top;
+
+    document.addEventListener('mousemove', layerDragMove);
+    document.addEventListener('mouseup', layerDragEnd);
+}
+
+function layerDragMove(e) {
+    if (!isMovingLayer || !activeLayerElement) return;
+    e.preventDefault();
+
+    const previewRect = document.getElementById('imagePreview').getBoundingClientRect();
+    let x = e.clientX - previewRect.left - layerOffsetX;
+    let y = e.clientY - previewRect.top - layerOffsetY;
+
+    // Constrain within the preview area
+    x = Math.max(0, Math.min(x, previewRect.width - activeLayerElement.offsetWidth));
+    y = Math.max(0, Math.min(y, previewRect.height - activeLayerElement.offsetHeight));
+
+    activeLayerElement.style.left = `${x}px`;
+    activeLayerElement.style.top = `${y}px`;
+}
+
+async function layerDragEnd(e) {
+    if (!isMovingLayer || !activeLayerElement) return;
+    isMovingLayer = false;
+
+    const layerId = activeLayerElement.dataset.layerId;
+    const layer = layers.find(l => l.id == layerId);
+
+    if (layer) {
+        const previewRect = document.getElementById('imagePreview').getBoundingClientRect();
+        const newX = ((activeLayerElement.offsetLeft + layerOffsetX) / previewRect.width) * 100;
+        const newY = ((activeLayerElement.offsetTop + layerOffsetY) / previewRect.height) * 100;
         
-        // Limit history size
+        const previousState = { layers: JSON.parse(JSON.stringify(layers)) };
+        
+        layer.data.x = newX;
+        layer.data.y = newY;
+
+        const newState = { layers: JSON.parse(JSON.stringify(layers)) };
+        saveToHistory('layer_move', `Move Layer: ${layer.description}`, previousState, newState);
+        renderLayers(); // Re-render to snap to percentage-based position
+        
+        // Apply layer positioning to the actual image
+        await applyLayerPositioning();
+    }
+
+    activeLayerElement = null;
+    document.removeEventListener('mousemove', layerDragMove);
+    document.removeEventListener('mouseup', layerDragEnd);
+}
+
+function selectTool(tool) {
+    // Get crop tool buttons
+    const applyCropBtn = document.getElementById('applyCropBtn');
+    const cancelCropBtn = document.getElementById('cancelCropBtn');
+    
+    currentTool = tool;
+    console.log(`Tool selected: ${tool}`);
+    // Cleanup previous tool
+    if (currentTool === 'crop') {
+        cleanupCropTool();
+        // Hide crop buttons
+        if (applyCropBtn) applyCropBtn.classList.add('d-none');
+        if (cancelCropBtn) cancelCropBtn.classList.add('d-none');
+    } else if (currentTool === 'move') {
+        cleanupMoveTool();
+    }
+
+    // Initialize new tool
+    if (tool === 'crop') {
+        initCropTool();
+        // Show crop buttons
+        if (applyCropBtn) applyCropBtn.classList.remove('d-none');
+        if (cancelCropBtn) cancelCropBtn.classList.remove('d-none');
+    } else if (tool === 'move') {
+        initMoveTool();
+    }
+
+    // Update UI button states
+    document.querySelectorAll('.tool-btn').forEach(btn => {
+        btn.classList.remove('active');
+    });
+
+    const activeBtn = document.querySelector(`.tool-btn[onclick="selectTool('${tool}')"]`);
+    if (activeBtn) {
+        activeBtn.classList.add('active');
+    }
+}
+
+// UNDO/REDO SYSTEM
+
+function saveToHistory(actionType, actionDescription, previousState, newState) {
+    console.log('[saveToHistory]', {actionType, actionDescription, previousState, newState});
+    if (currentImageId) {
+        const historyEntry = {
+            type: actionType,
+            description: actionDescription,
+            timestamp: Date.now(),
+            previousState: previousState ? JSON.parse(JSON.stringify(previousState)) : null,
+            newState: newState ? JSON.parse(JSON.stringify(newState)) : null,
+            layers: JSON.parse(JSON.stringify(layers)),
+            enhancementValues: JSON.parse(JSON.stringify(currentEnhancementValues))
+        };
+        undoStack.push(historyEntry);
         if (undoStack.length > 20) {
             undoStack.shift();
         }
-        
-        // Clear redo stack when new action is performed
         redoStack = [];
-        
         updateHistoryButtons();
-        saveLayersToStorage();
+        saveHistoryToStorage();
     }
 }
 
 function undoAction() {
-    if (undoStack.length > 1) {
-        const currentState = undoStack.pop();
-        redoStack.push(currentState);
-        
-        const previousState = undoStack[undoStack.length - 1];
-        if (previousState) {
-            layers = JSON.parse(JSON.stringify(previousState.layers));
+    if (undoStack.length > 0) {
+        const lastAction = undoStack.pop();
+        redoStack.push(lastAction);
+        restoreState(lastAction.previousState, lastAction.type, 'undo');
+        if (lastAction.layers) {
+            layers = JSON.parse(JSON.stringify(lastAction.layers));
             refreshLayersList();
-            loadPreview();
-            showSuccess(`Undid: ${currentState.action}`);
         }
-        
+        if (lastAction.type !== 'enhancement' && lastAction.enhancementValues) {
+            currentEnhancementValues = JSON.parse(JSON.stringify(lastAction.enhancementValues));
+            updateEnhancementDisplays();
+        }
         updateHistoryButtons();
-        saveLayersToStorage();
+        saveHistoryToStorage();
+        showSuccess('Undo: ' + lastAction.description);
     }
 }
 
 function redoAction() {
     if (redoStack.length > 0) {
-        const stateToRedo = redoStack.pop();
-        undoStack.push(stateToRedo);
-        
-        layers = JSON.parse(JSON.stringify(stateToRedo.layers));
-        refreshLayersList();
-        loadPreview();
-        showSuccess(`Redid: ${stateToRedo.action}`);
-        
+        const nextAction = redoStack.pop();
+        undoStack.push(nextAction);
+        restoreState(nextAction.newState, nextAction.type, 'redo');
+        if (nextAction.layers) {
+            layers = JSON.parse(JSON.stringify(nextAction.layers));
+            refreshLayersList();
+        }
+        if (nextAction.type !== 'enhancement' && nextAction.enhancementValues) {
+            currentEnhancementValues = JSON.parse(JSON.stringify(nextAction.enhancementValues));
+            updateEnhancementDisplays();
+        }
         updateHistoryButtons();
-        saveLayersToStorage();
+        saveHistoryToStorage();
+        showSuccess('Redo: ' + nextAction.description);
+    }
+}
+
+function restoreState(state, actionType, direction) {
+    console.log('[restoreState]', {state, actionType, direction});
+    switch (actionType) {
+        case 'enhancement':
+            currentEnhancementValues = direction === 'undo' ? 
+                state : state;
+            updateEnhancementDisplays();
+            livePreview();
+            break;
+        case 'filter':
+            if (direction === 'undo') {
+                const img = document.querySelector('#imagePreview img');
+                if (img) {
+                    img.style.filter = '';
+                }
+            } else {
+                applyFilterEffect(state.filterType);
+            }
+            break;
+        case 'transform':
+            applyTransformEffect(state);
+            break;
+        case 'background_removal':
+        case 'upload':
+        case 'text_overlay':
+        case 'upscale':
+        case 'background_color':
+        case 'resize':
+        case 'auto-enhance':
+        case 'crop':
+            loadPreview();
+            break;
+        case 'layer_move':
+            layers = JSON.parse(JSON.stringify(state.layers));
+            renderLayers();
+            break;
+        default:
+            refreshPreview();
+            break;
     }
 }
 
@@ -268,11 +660,46 @@ function clearHistory() {
     undoStack = [];
     redoStack = [];
     updateHistoryButtons();
+    if (currentImageId) {
+        localStorage.removeItem(`history_${currentImageId}`);
+    }
 }
 
 function updateHistoryButtons() {
-    document.getElementById('undoBtn').disabled = undoStack.length <= 1;
-    document.getElementById('redoBtn').disabled = redoStack.length === 0;
+    const undoBtn = document.getElementById('undoBtn');
+    const redoBtn = document.getElementById('redoBtn');
+    
+    if (undoBtn) {
+        undoBtn.disabled = undoStack.length === 0;
+    }
+    if (redoBtn) {
+        redoBtn.disabled = redoStack.length === 0;
+    }
+}
+
+function saveHistoryToStorage() {
+    if (currentImageId) {
+        const historyData = {
+            undoStack: undoStack,
+            redoStack: redoStack
+        };
+        localStorage.setItem(`history_${currentImageId}`, JSON.stringify(historyData));
+    }
+}
+
+function loadHistoryFromStorage() {
+    if (currentImageId) {
+        const historyData = localStorage.getItem(`history_${currentImageId}`);
+        if (historyData) {
+            const parsed = JSON.parse(historyData);
+            undoStack = parsed.undoStack || [];
+            redoStack = parsed.redoStack || [];
+        } else {
+            undoStack = [];
+            redoStack = [];
+        }
+        updateHistoryButtons();
+    }
 }
 
 // 5. LIVE PREVIEW SYSTEM
@@ -327,6 +754,9 @@ function applyLiveEnhancement() {
 }
 
 function resetEnhancement() {
+    // Store previous values for history
+    const previousValues = {...currentEnhancementValues};
+    
     document.getElementById('brightness').value = 1.0;
     document.getElementById('contrast').value = 1.0;
     document.getElementById('sharpness').value = 1.0;
@@ -339,13 +769,31 @@ function resetEnhancement() {
     if (previewImg) {
         previewImg.style.filter = 'none';
     }
+    
+    // Update current values
+    currentEnhancementValues = {
+        brightness: 1.0,
+        contrast: 1.0,
+        sharpness: 1.0,
+        saturation: 1.0
+    };
+    
+    // Save to history
+    saveToHistory('enhancement', 'Reset enhancements', previousValues, {...currentEnhancementValues});
 }
 
 function updateEnhancementDisplays() {
-    document.getElementById('brightnessValue').textContent = '1.0';
-    document.getElementById('contrastValue').textContent = '1.0';
-    document.getElementById('sharpnessValue').textContent = '1.0';
-    document.getElementById('saturationValue').textContent = '1.0';
+    // Update slider inputs
+    document.getElementById('brightness').value = currentEnhancementValues.brightness;
+    document.getElementById('contrast').value   = currentEnhancementValues.contrast;
+    document.getElementById('sharpness').value  = currentEnhancementValues.sharpness;
+    document.getElementById('saturation').value = currentEnhancementValues.saturation;
+
+    // Update numeric display labels
+    document.getElementById('brightnessValue').textContent = currentEnhancementValues.brightness.toFixed(1);
+    document.getElementById('contrastValue').textContent   = currentEnhancementValues.contrast.toFixed(1);
+    document.getElementById('sharpnessValue').textContent  = currentEnhancementValues.sharpness.toFixed(1);
+    document.getElementById('saturationValue').textContent = currentEnhancementValues.saturation.toFixed(1);
 }
 
 // 6. LAYER SYSTEM
@@ -354,9 +802,14 @@ function addLayer(type, description, data = {}) {
         id: Date.now() + Math.random(),
         type: type,
         description: description,
-        data: data,
+        data: {
+            ...data,
+            x: data.x || 50, // Default X position (percentage)
+            y: data.y || 50  // Default Y position (percentage)
+        },
         timestamp: Date.now(),
-        visible: true
+        visible: true,
+        active: false // New property for active layer
     };
     
     layers.push(layer);
@@ -385,33 +838,58 @@ function toggleLayerVisibility(layerId) {
 
 function refreshLayersList() {
     const layersList = document.getElementById('layersList');
+    if (!layersList) return;
     
     if (layers.length === 0) {
         layersList.innerHTML = `
-            <div class="text-muted text-center">
+            <div class="layer-placeholder">
                 <i class="fas fa-layers fa-2x"></i>
-                <p class="mt-2">No layers yet</p>
+                <p>No layers yet</p>
             </div>
         `;
         return;
     }
     
-    layersList.innerHTML = layers.map(layer => `
-        <div class="layer-item ${layer.visible ? '' : 'opacity-50'}" data-layer-id="${layer.id}">
-            <div>
-                <i class="fas fa-${getLayerIcon(layer.type)} me-2"></i>
-                <span>${layer.description}</span>
-            </div>
+    layersList.innerHTML = '';
+    
+    layers.forEach((layer, index) => {
+        const layerItem = document.createElement('div');
+        layerItem.className = 'layer-item';
+        layerItem.dataset.layerId = layer.id;
+        
+        if (layer.active) {
+            layerItem.classList.add('active');
+        }
+        
+        layerItem.innerHTML = `
+            <i class="${getLayerIcon(layer.type)}"></i>
+            <span>${layer.description}</span>
             <div class="layer-controls">
-                <button class="btn btn-outline-secondary btn-sm" onclick="toggleLayerVisibility(${layer.id})" title="Toggle visibility">
+                <button onclick="toggleLayerVisibility('${layer.id}')" title="Toggle visibility">
                     <i class="fas fa-${layer.visible ? 'eye' : 'eye-slash'}"></i>
                 </button>
-                <button class="btn btn-outline-danger btn-sm" onclick="removeLayer(${layer.id})" title="Delete layer">
+                <button onclick="removeLayer('${layer.id}')" title="Delete layer">
                     <i class="fas fa-trash"></i>
                 </button>
             </div>
-        </div>
-    `).join('');
+        `;
+        
+        layerItem.addEventListener('click', () => {
+            // Remove active class from all layers
+            document.querySelectorAll('.layer-item').forEach(item => {
+                item.classList.remove('active');
+            });
+            
+            // Add active class to clicked layer
+            layerItem.classList.add('active');
+            
+            // Set this layer as active
+            layers.forEach(l => l.active = false);
+            layer.active = true;
+        });
+        
+        layersList.appendChild(layerItem);
+    });
 }
 
 function getLayerIcon(type) {
@@ -474,9 +952,10 @@ async function upscaleImage() {
         const result = await response.json();
         
         if (result.success) {
-            addLayer('upscale', 'Quality Upscale', { factor: '1MB target' });
+            const upscaleData = { factor: '1MB target' };
+            addLayer('upscale', 'Quality Upscale', upscaleData);
             loadPreview();
-            saveToHistory('Image upscaled');
+            saveToHistory('upscale', 'Image upscaled', null, upscaleData);
             showSuccess('Image upscaled successfully!');
         } else {
             showError(result.error || 'Upscaling failed');
@@ -512,7 +991,7 @@ async function removeBackground() {
         if (result.success) {
             addLayer('background-removal', 'Background Removed');
             loadPreview();
-            saveToHistory('Background removed');
+            saveToHistory('background_removal', 'Background removed', null, {});
             showSuccess('Background removed successfully!');
         } else {
             showError(result.error || 'Background removal failed');
@@ -547,9 +1026,10 @@ async function addBackgroundColor() {
         const result = await response.json();
         
         if (result.success) {
-            addLayer('background-color', `Background: ${color}`, { color });
+            const bgColorData = { color };
+            addLayer('background-color', `Background: ${color}`, bgColorData);
             loadPreview();
-            saveToHistory('Background color added');
+            saveToHistory('background_color', `Background color added: ${color}`, null, bgColorData);
             showSuccess('Background color added successfully!');
         } else {
             showError(result.error || 'Background color addition failed');
@@ -591,9 +1071,8 @@ async function enhanceImage() {
         const result = await response.json();
         
         if (result.success) {
-            addLayer('enhancement', `Enhanced (B:${brightness.toFixed(1)} C:${contrast.toFixed(1)})`, {
-                brightness, contrast, sharpness, saturation
-            });
+            const enhancementData = { brightness, contrast, sharpness, saturation };
+            addLayer('enhancement', `Enhanced (B:${brightness.toFixed(1)} C:${contrast.toFixed(1)})`, enhancementData);
             
             // Reset CSS filters after applying
             const previewImg = document.querySelector('#imagePreview img');
@@ -602,7 +1081,7 @@ async function enhanceImage() {
             }
             
             loadPreview();
-            saveToHistory('Image enhanced');
+            saveToHistory('enhancement', `Enhanced (B:${brightness.toFixed(1)} C:${contrast.toFixed(1)})`, null, enhancementData);
             showSuccess('Image enhanced successfully!');
         } else {
             showError(result.error || 'Image enhancement failed');
@@ -651,9 +1130,10 @@ async function addTextOverlay() {
         const result = await response.json();
         
         if (result.success) {
-            addLayer('text', `Text: "${text}"`, { text, x, y, fontSize, color });
-            loadPreview();
-            saveToHistory('Text overlay added');
+            const textData = { text, x, y, fontSize, color };
+            addLayer('text', `Text: "${text}"`, textData);
+            renderLayers(); // Render layers without full reload
+            saveToHistory('text_overlay', `Text overlay added: "${text}"`, null, textData);
             showSuccess('Text overlay added successfully!');
             
             // Clear text input
@@ -686,25 +1166,56 @@ function validateFile(file) {
 }
 
 async function loadPreview() {
-    if (!currentImageId) return;
-    
-    console.log('Loading preview for image:', currentImageId);
-    
+    hideProgress();
+    if (!currentImageId) {
+        console.log('No image to preview');
+        return;
+    }
+
     try {
-        const response = await fetch(`/preview?image_id=${currentImageId}&t=${Date.now()}`);
+        const response = await fetch(`/preview?image_id=${currentImageId}`);
         const result = await response.json();
-        
-        console.log('Preview response received:', result);
-        
+
         if (result.success) {
             const previewDiv = document.getElementById('imagePreview');
-            previewDiv.innerHTML = `<img src="${result.preview}" alt="Preview" class="img-fluid preview-image">`;
-            
-            // Enable download buttons
-            document.getElementById('downloadBtn').disabled = false;
-            document.getElementById('downloadJpgBtn').disabled = false;
-            document.getElementById('previewBtn').disabled = false;
-            
+            if (previewDiv) {
+                previewDiv.innerHTML = ''; // Clear previous content
+
+                const img = document.createElement('img');
+                img.src = result.preview;
+                img.alt = 'Preview';
+                img.style.maxWidth = '100%';
+                img.style.maxHeight = '100%';
+                img.style.borderRadius = '8px';
+                img.style.boxShadow = '0 4px 16px rgba(0, 0, 0, 0.3)';
+                
+                // Store original dimensions for coordinate calculations
+                img.dataset.originalWidth = result.width;
+                img.dataset.originalHeight = result.height;
+
+                img.onload = () => {
+                    console.log('Image loaded successfully');
+                    try {
+                        renderLayers(); // Render layers on top of the image
+                    } catch (error) {
+                        console.error('Error rendering layers:', error);
+                    }
+                };
+
+                // Handle image loading errors
+                img.onerror = (error) => {
+                    console.error('Image failed to load:', error);
+                    showError('Image failed to load');
+                };
+
+                previewDiv.appendChild(img);
+                console.log('Image added to preview div');
+            }
+
+            const downloadBtn = document.getElementById('downloadBtn');
+            if (downloadBtn) {
+                downloadBtn.disabled = false;
+            }
             console.log('Preview updated successfully');
         } else {
             showError('Preview generation failed: ' + (result.error || 'Unknown error'));
@@ -715,11 +1226,77 @@ async function loadPreview() {
     }
 }
 
+function renderLayers() {
+    try {
+        const previewDiv = document.getElementById('imagePreview');
+        if (!previewDiv) {
+            console.log('Preview div not found');
+            return;
+        }
+
+        // Remove existing layer elements
+        previewDiv.querySelectorAll('.layer-element').forEach(el => el.remove());
+
+        if (!layers || layers.length === 0) {
+            console.log('No layers to render');
+            return;
+        }
+
+        layers.forEach(layer => {
+            // Skip if layer data is missing
+            if (!layer || !layer.data) {
+                console.log('Skipping layer with missing data:', layer);
+                return;
+            }
+            
+            if (!layer.visible) return;
+
+            const el = document.createElement('div');
+            el.className = 'layer-element';
+            el.dataset.layerId = layer.id;
+            el.style.position = 'absolute';
+            
+            // Default positions if not provided
+            const x = layer.data.x !== undefined ? layer.data.x : 50;
+            const y = layer.data.y !== undefined ? layer.data.y : 50;
+            
+            el.style.left = `${x}%`;
+            el.style.top = `${y}%`;
+            el.style.transform = 'translate(-50%, -50%)'; // Center the element
+
+            if (layer.type === 'text') {
+                el.textContent = layer.data.text || '';
+                el.style.fontSize = `${layer.data.fontSize || 16}px`;
+                el.style.color = layer.data.color || '#000000';
+                el.style.fontFamily = 'Arial, sans-serif';
+                el.style.whiteSpace = 'nowrap';
+                el.style.padding = '5px';
+                el.style.textShadow = '1px 1px 2px rgba(0,0,0,0.5)';
+            }
+
+            previewDiv.appendChild(el);
+        });
+        console.log('Layers rendered successfully');
+    } catch (error) {
+        console.error('Error in renderLayers:', error);
+    }
+}
+
 function updateImageInfo(result) {
-    document.getElementById('currentImageId').textContent = result.image_id;
-    document.getElementById('currentFilename').textContent = result.filename;
-    document.getElementById('currentFileSize').textContent = formatFileSize(result.file_size);
-    document.getElementById('imageInfo').classList.remove('d-none');
+    // Update canvas status bar
+    const imageInfo = document.getElementById('imageInfo');
+    if (imageInfo) {
+        imageInfo.textContent = result.filename;
+    }
+    
+    // Update canvas size
+    const canvasSize = document.getElementById('canvasSize');
+    if (canvasSize) {
+        canvasSize.textContent = `${result.width || 0} x ${result.height || 0}`;
+    }
+    
+    // Show image info in status
+    showSuccess(`Image loaded: ${result.filename} (${formatFileSize(result.file_size)})`);
 }
 
 function formatFileSize(bytes) {
@@ -733,37 +1310,47 @@ function formatFileSize(bytes) {
 function showProcessing(message, hideAfter = true) {
     hideAllAlerts();
     const statusDiv = document.getElementById('processingStatus');
-    statusDiv.textContent = message;
-    statusDiv.classList.remove('d-none');
-    
-    if (hideAfter) {
-        setTimeout(() => {
-            statusDiv.classList.add('d-none');
-        }, 3000);
+    if (statusDiv) {
+        statusDiv.innerHTML = `<i class="fas fa-spinner fa-spin"></i> ${message}`;
+        statusDiv.classList.remove('d-none');
+        
+        if (hideAfter) {
+            setTimeout(() => {
+                statusDiv.classList.add('d-none');
+            }, 3000);
+        }
     }
 }
 
 function showSuccess(message) {
     hideAllAlerts();
     const statusDiv = document.getElementById('successStatus');
-    statusDiv.textContent = message;
-    statusDiv.classList.remove('d-none');
-    setTimeout(() => {
-        statusDiv.classList.add('d-none');
-    }, 3000);
+    if (statusDiv) {
+        statusDiv.textContent = message;
+        statusDiv.classList.remove('d-none');
+        setTimeout(() => {
+            statusDiv.classList.add('d-none');
+        }, 3000);
+    }
 }
 
 function showError(message) {
     hideAllAlerts();
     const statusDiv = document.getElementById('errorStatus');
-    statusDiv.textContent = message;
-    statusDiv.classList.remove('d-none');
+    if (statusDiv) {
+        statusDiv.textContent = message;
+        statusDiv.classList.remove('d-none');
+    }
 }
 
 function hideAllAlerts() {
-    document.getElementById('processingStatus').classList.add('d-none');
-    document.getElementById('successStatus').classList.add('d-none');
-    document.getElementById('errorStatus').classList.add('d-none');
+    const processingStatus = document.getElementById('processingStatus');
+    const successStatus = document.getElementById('successStatus');
+    const errorStatus = document.getElementById('errorStatus');
+    
+    if (processingStatus) processingStatus.classList.add('d-none');
+    if (successStatus) successStatus.classList.add('d-none');
+    if (errorStatus) errorStatus.classList.add('d-none');
 }
 
 // Color picker functionality
@@ -840,7 +1427,7 @@ async function applyFilter() {
         if (result.success) {
             addLayer('filter', `Filter: ${filterType}`, { filterType });
             loadPreview();
-            saveToHistory(`${filterType} filter applied`);
+            saveToHistory('filter', `${filterType} filter applied`, null, { filterType });
             showSuccess('Filter applied successfully!');
         } else {
             showError(result.error || 'Filter application failed');
@@ -887,10 +1474,10 @@ async function resizeImage() {
         const result = await response.json();
         
         if (result.success) {
-            addLayer('resize', `Resized: ${width || 'auto'}x${height || 'auto'} ${unit}`, 
-                   { width, height, unit });
+            const resizeData = { width, height, unit };
+            addLayer('resize', `Resized: ${width || 'auto'}x${height || 'auto'} ${unit}`, resizeData);
             loadPreview();
-            saveToHistory('Image resized');
+            saveToHistory('resize', `Resized: ${width || 'auto'}x${height || 'auto'} ${unit}`, null, resizeData);
             showSuccess(`Image resized successfully to ${unit}!`);
         } else {
             showError(result.error || 'Image resizing failed');
@@ -923,10 +1510,16 @@ async function autoEnhance() {
         const result = await response.json();
         
         if (result.success) {
-            addLayer('auto-enhance', 'Auto Enhanced');
-            loadPreview();
-            saveToHistory('Auto enhancement applied');
-            showSuccess('Image auto-enhanced successfully!');
+            // Add layer for the enhanced image
+            addLayer('auto-enhance', 'Face-Enhanced Auto');
+            
+            // Save to history before updating preview
+            saveToHistory('auto-enhance', 'Face-enhanced auto-applied', null, {});
+            
+            // Load the updated preview
+            await loadPreview();
+            
+            showSuccess('Image auto-enhanced with face detection successfully!');
         } else {
             showError(result.error || 'Auto enhancement failed');
         }
@@ -984,10 +1577,10 @@ async function transformImage(flipH = false, flipV = false, angle = 0) {
             if (flipV) transformDesc.push('Flip V');
             if (angle) transformDesc.push(`Rotate ${angle}°`);
             
-            addLayer('transform', `Transform: ${transformDesc.join(', ')}`, 
-                   { flipH, flipV, angle });
+            const transformData = { flipH, flipV, angle };
+            addLayer('transform', `Transform: ${transformDesc.join(', ')}`, transformData);
             loadPreview();
-            saveToHistory('Image transformed');
+            saveToHistory('transform', `Transform: ${transformDesc.join(', ')}`, null, transformData);
             showSuccess('Image transformed successfully!');
         } else {
             showError(result.error || 'Image transformation failed');
@@ -995,5 +1588,337 @@ async function transformImage(flipH = false, flipV = false, angle = 0) {
     } catch (error) {
         console.error('Transform error:', error);
         showError('Image transformation failed: ' + error.message);
+    }
+}
+
+// Missing functions referenced in HTML
+function selectTool(toolName) {
+    console.log('Selected tool:', toolName);
+    // Remove active class from all tool buttons
+    document.querySelectorAll('.tool-btn').forEach(btn => {
+        btn.classList.remove('active');
+    });
+    
+    // Add active class to clicked button
+    event.target.closest('.tool-btn').classList.add('active');
+    
+    // Store selected tool
+    window.selectedTool = toolName;
+}
+
+function zoomIn() {
+    const zoomLevel = document.querySelector('.zoom-level');
+    let currentZoom = parseInt(zoomLevel.textContent);
+    currentZoom = Math.min(currentZoom + 25, 400);
+    zoomLevel.textContent = currentZoom + '%';
+    
+    // Apply zoom to canvas
+    const canvas = document.querySelector('.canvas-preview');
+    if (canvas) {
+        canvas.style.transform = `scale(${currentZoom / 100})`;
+    }
+}
+
+function zoomOut() {
+    const zoomLevel = document.querySelector('.zoom-level');
+    let currentZoom = parseInt(zoomLevel.textContent);
+    currentZoom = Math.max(currentZoom - 25, 25);
+    zoomLevel.textContent = currentZoom + '%';
+    
+    // Apply zoom to canvas
+    const canvas = document.querySelector('.canvas-preview');
+    if (canvas) {
+        canvas.style.transform = `scale(${currentZoom / 100})`;
+    }
+}
+
+function fitToScreen() {
+    const zoomLevel = document.querySelector('.zoom-level');
+    zoomLevel.textContent = '100%';
+    
+    // Reset zoom to canvas
+    const canvas = document.querySelector('.canvas-preview');
+    if (canvas) {
+        canvas.style.transform = 'scale(1)';
+    }
+}
+
+function saveProject() {
+    console.log('Saving project...');
+    showProcessing('Saving project...');
+    
+    // Save current state to localStorage
+    const projectData = {
+        imageId: currentImageId,
+        filename: currentFilename,
+        layers: layers,
+        undoStack: undoStack,
+        enhancementValues: currentEnhancementValues,
+        timestamp: new Date().toISOString()
+    };
+    
+    localStorage.setItem('photoEditorProject', JSON.stringify(projectData));
+    
+    setTimeout(() => {
+        showSuccess('Project saved successfully!');
+    }, 1000);
+}
+
+function addNewLayer() {
+    const layerName = prompt('Enter layer name:');
+    if (layerName) {
+        // Call the existing addLayer function with parameters
+        const layerId = 'layer_' + Date.now();
+        const newLayer = {
+            id: layerId,
+            type: 'custom',
+            description: layerName,
+            data: {},
+            timestamp: Date.now(),
+            visible: true,
+            active: false
+        };
+        
+        layers.push(newLayer);
+        refreshLayersList();
+        saveLayersToStorage();
+    }
+}
+
+function deleteLayer() {
+    const activeLayer = document.querySelector('.layer-item.active');
+    if (activeLayer) {
+        const layerId = activeLayer.dataset.layerId;
+        removeLayer(layerId);
+    } else {
+        showError('No layer selected');
+    }
+}
+
+function rotateLeft() {
+    const rotateInput = document.getElementById('rotateAngle');
+    let currentAngle = parseInt(rotateInput.value) || 0;
+    currentAngle -= 90;
+    rotateInput.value = currentAngle;
+    rotateImage();
+}
+
+function rotateRight() {
+    const rotateInput = document.getElementById('rotateAngle');
+    let currentAngle = parseInt(rotateInput.value) || 0;
+    currentAngle += 90;
+    rotateInput.value = currentAngle;
+    rotateImage();
+}
+
+function updateAdjustment(type) {
+    const value = document.getElementById(type).value;
+    const previousValues = {...currentEnhancementValues};
+    
+    document.getElementById(type + 'Value').textContent = value;
+    
+    // Update global enhancement values
+    currentEnhancementValues[type] = parseFloat(value);
+    
+    // Save to history
+    const newValues = {...currentEnhancementValues};
+    saveToHistory('enhancement', `${type} adjusted to ${value}`, previousValues, newValues);
+    
+    // Apply live preview
+    livePreview();
+}
+
+// Enhanced live preview function
+function livePreview() {
+    if (livePreviewTimer) {
+        clearTimeout(livePreviewTimer);
+    }
+    
+    livePreviewTimer = setTimeout(() => {
+        const preview = document.getElementById('imagePreview');
+        const img = preview.querySelector('img');
+        
+        if (img) {
+            const brightness = currentEnhancementValues.brightness;
+            const contrast = currentEnhancementValues.contrast;
+            const saturation = currentEnhancementValues.saturation;
+            const sharpness = currentEnhancementValues.sharpness;
+            
+            img.style.filter = `
+                brightness(${brightness}) 
+                contrast(${contrast}) 
+                saturate(${saturation}) 
+                blur(${1 - sharpness}px)
+            `;
+        }
+    }, 100);
+}
+
+// Enhanced progress bar functionality with better hiding
+function updateProgress(percent) {
+    const progressContainer = document.getElementById('uploadProgress');
+    const progressFill = progressContainer?.querySelector('.progress-fill');
+    const progressText = progressContainer?.querySelector('.progress-text');
+    
+    if (progressContainer && progressFill) {
+        progressContainer.classList.remove('d-none');
+        progressFill.style.width = percent + '%';
+        
+        if (progressText) {
+            progressText.textContent = `Uploading... ${percent}%`;
+        }
+    }
+}
+
+function hideProgress() {
+    forceHideProgress();
+}
+
+// Enhanced undo/redo functions
+function undoAction() {
+    if (undoStack.length > 0) {
+        const lastAction = undoStack.pop();
+        redoStack.push(lastAction);
+        
+        // Apply the undo action
+        applyUndoRedoAction(lastAction, 'undo');
+        
+        updateHistoryButtons();
+        showSuccess('Undo: ' + lastAction.description);
+    }
+}
+
+function redoAction() {
+    if (redoStack.length > 0) {
+        const nextAction = redoStack.pop();
+        undoStack.push(nextAction);
+        
+        // Apply the redo action
+        applyUndoRedoAction(nextAction, 'redo');
+        
+        updateHistoryButtons();
+        showSuccess('Redo: ' + nextAction.description);
+    }
+}
+
+
+
+function applyFilterEffect(filterType) {
+    const img = document.querySelector('#imagePreview img');
+    if (!img) return;
+    
+    switch (filterType) {
+        case 'grayscale':
+            img.style.filter = 'grayscale(100%)';
+            break;
+        case 'sepia':
+            img.style.filter = 'sepia(100%)';
+            break;
+        case 'blur':
+            img.style.filter = 'blur(2px)';
+            break;
+        case 'sharpen':
+            img.style.filter = 'contrast(150%) brightness(110%)';
+            break;
+        case 'gaussian_blur':
+            img.style.filter = 'blur(4px)';
+            break;
+    }
+}
+
+function applyTransformEffect(transform) {
+    const img = document.querySelector('#imagePreview img');
+    if (!img) return;
+    
+    let transformString = '';
+    
+    if (transform.flipH) {
+        transformString += 'scaleX(-1) ';
+    }
+    if (transform.flipV) {
+        transformString += 'scaleY(-1) ';
+    }
+    if (transform.angle) {
+        transformString += `rotate(${transform.angle}deg) `;
+    }
+    
+    img.style.transform = transformString;
+}
+
+// Force hide progress overlay completely
+function forceHideProgress() {
+    const progressContainer = document.getElementById('uploadProgress');
+    if (progressContainer) {
+        progressContainer.style.display = 'none';
+        progressContainer.classList.add('d-none');
+        
+        // Reset all progress elements
+        const progressFill = progressContainer.querySelector('.progress-fill');
+        if (progressFill) {
+            progressFill.style.width = '0%';
+        }
+        
+        const progressText = progressContainer.querySelector('.progress-text');
+        if (progressText) {
+            progressText.textContent = '';
+        }
+    }
+}
+
+// Add a global function to manually hide progress (for debugging)
+window.hideProgressOverlay = function() {
+    forceHideProgress();
+    console.log('Progress overlay manually hidden');
+};
+
+// Force hide progress on page load and after a delay
+document.addEventListener('DOMContentLoaded', function() {
+    forceHideProgress();
+    
+    // Also hide after a short delay to ensure it's gone
+    setTimeout(() => {
+        forceHideProgress();
+    }, 100);
+    
+    // Hide again after 1 second to be absolutely sure
+    setTimeout(() => {
+        forceHideProgress();
+    }, 1000);
+});
+
+// Apply layer positioning to the actual image
+async function applyLayerPositioning() {
+    if (!currentImageId) {
+        console.warn('No current image ID, skipping layer positioning');
+        return;
+    }
+    
+    try {
+        console.log('Applying layer positioning to image:', currentImageId);
+        
+        const response = await fetch('/apply-layers', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                image_id: currentImageId,
+                layers: layers
+            })
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+            console.log('Layer positioning applied successfully');
+            // Reload the preview to show the updated image
+            await loadPreview();
+        } else {
+            console.error('Failed to apply layer positioning:', result.error);
+            showError('Failed to apply layer positioning: ' + result.error);
+        }
+    } catch (error) {
+        console.error('Error applying layer positioning:', error);
+        showError('Error applying layer positioning: ' + error.message);
     }
 }

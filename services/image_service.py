@@ -13,7 +13,9 @@ def crop_image(input_path, x, y, width, height, image_id):
             cropped = img.crop((x, y, x + width, y + height))
             
             # Save cropped image
-            output_path = os.path.join('processed', f"{image_id}_cropped.png")
+            processed_dir = os.path.abspath('processed')
+            os.makedirs(processed_dir, exist_ok=True)
+            output_path = os.path.join(processed_dir, f"{image_id}_cropped.png")
             cropped.save(output_path, 'PNG')
             
             return output_path
@@ -37,7 +39,9 @@ def resize_image(input_path, width, height, image_id):
             resized = img.resize((width, height), Image.Resampling.LANCZOS)
             
             # Save resized image
-            output_path = os.path.join('processed', f"{image_id}_resized.png")
+            processed_dir = os.path.abspath('processed')
+            os.makedirs(processed_dir, exist_ok=True)
+            output_path = os.path.join(processed_dir, f"{image_id}_resized.png")
             resized.save(output_path, 'PNG')
             
             return output_path
@@ -61,7 +65,9 @@ def transform_image(input_path, flip_horizontal, flip_vertical, rotate_angle, im
                 transformed = transformed.rotate(rotate_angle, expand=True)
             
             # Save transformed image
-            output_path = os.path.join('processed', f"{image_id}_transformed.png")
+            processed_dir = os.path.abspath('processed')
+            os.makedirs(processed_dir, exist_ok=True)
+            output_path = os.path.join(processed_dir, f"{image_id}_transformed.png")
             transformed.save(output_path, 'PNG')
             
             return output_path
@@ -84,7 +90,9 @@ def add_background_color(input_path, hex_color, image_id):
             background.paste(img, mask=img.split()[-1])  # Use alpha channel as mask
             
             # Save result
-            output_path = os.path.join('processed', f"{image_id}_bg_color.png")
+            processed_dir = os.path.abspath('processed')
+            os.makedirs(processed_dir, exist_ok=True)
+            output_path = os.path.join(processed_dir, f"{image_id}_bg_color.png")
             background.save(output_path, 'PNG')
             
             return output_path

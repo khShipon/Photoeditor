@@ -37,26 +37,39 @@ def enhance_image(input_path, brightness, contrast, sharpness, saturation, image
         raise Exception(f"Image enhancement failed: {str(e)}")
 
 def auto_enhance_image(input_path, image_id):
-    """Apply automatic enhancement to improve image quality"""
+    """Automatically enhance image with optimal settings"""
     try:
-        with Image.open(input_path) as img:
-            # Auto-enhance using ImageOps
-            from PIL import ImageOps
-            
-            # Auto contrast
-            enhanced = ImageOps.autocontrast(img)
-            
-            # Auto equalize (histogram equalization)
-            # enhanced = ImageOps.equalize(enhanced)
-            
-            # Save enhanced image
-            output_path = os.path.join('processed', f"{image_id}_auto_enhanced.png")
-            enhanced.save(output_path, 'PNG')
-            
-            return output_path
+        # Import face enhancement service
+        from services.face_enhancement_service import FaceEnhancer
+        
+        # Create face enhancer instance
+        face_enhancer = FaceEnhancer()
+        
+        # Use face-aware enhancement
+        output_path = os.path.join('processed', f"{image_id}_auto_enhanced.png")
+        return face_enhancer.enhance_faces(input_path, output_path, image_id)
             
     except Exception as e:
-        raise Exception(f"Auto enhancement failed: {str(e)}")
+        # Fallback to basic enhancement if face enhancement fails
+        try:
+            with Image.open(input_path) as img:
+                # Auto-enhance using ImageOps
+                from PIL import ImageOps
+                
+                # Auto contrast
+                enhanced = ImageOps.autocontrast(img)
+                
+                # Auto equalize (histogram equalization)
+                # enhanced = ImageOps.equalize(enhanced)
+                
+                # Save enhanced image
+                output_path = os.path.join('processed', f"{image_id}_auto_enhanced.png")
+                enhanced.save(output_path, 'PNG')
+                
+                return output_path
+                
+        except Exception as fallback_error:
+            raise Exception(f"Auto enhancement failed: {str(e)}. Fallback also failed: {str(fallback_error)}")
 
 def adjust_levels(input_path, shadows, midtones, highlights, image_id):
     """Adjust shadow, midtone, and highlight levels"""

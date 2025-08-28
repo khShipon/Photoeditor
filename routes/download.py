@@ -96,11 +96,18 @@ def preview_image():
             return jsonify({'error': 'Image not found'}), 404
         
         # Generate preview
-        base64_data = generate_preview(input_path, max_size)
+        preview_data = generate_preview(input_path, max_size)
+
+        # Get image dimensions
+        from PIL import Image
+        with Image.open(input_path) as img:
+            width, height = img.size
         
         return jsonify({
             'success': True,
-            'preview': base64_data,
+            'preview': preview_data,
+            'width': width,
+            'height': height,
             'image_id': image_id
         }), 200
         

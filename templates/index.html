@@ -4,310 +4,296 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AI Photo Editor</title>
-    <link href="https://cdn.replit.com/agent/bootstrap-agent-dark-theme.min.css" rel="stylesheet">
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="{{ url_for('static', filename='style.css') }}" rel="stylesheet">
 </head>
 <body>
-    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
-        <div class="container">
-            <a class="navbar-brand" href="#">
-                <i class="fas fa-magic me-2"></i>AI Photo Editor
-            </a>
+    <!-- Top Toolbar -->
+    <div class="top-toolbar">
+        <div class="toolbar-left">
+            <div class="logo">
+                <i class="fas fa-magic"></i>
+                <span>AI Photo Editor</span>
+            </div>
         </div>
-    </nav>
+        <div class="toolbar-center">
+            <div class="zoom-controls">
+                <button class="toolbar-btn" onclick="zoomOut()" title="Zoom Out">
+                    <i class="fas fa-search-minus"></i>
+                </button>
+                <span class="zoom-level">100%</span>
+                <button class="toolbar-btn" onclick="zoomIn()" title="Zoom In">
+                    <i class="fas fa-search-plus"></i>
+                </button>
+                <button class="toolbar-btn" onclick="fitToScreen()" title="Fit to Screen">
+                    <i class="fas fa-expand"></i>
+                </button>
+            </div>
+        </div>
+        <div class="toolbar-right">
+            <button class="toolbar-btn d-none" id="applyCropBtn" onclick="applyCrop()" title="Apply Crop">
+                <i class="fas fa-check"></i>
+                <span>Apply</span>
+            </button>
+            <button class="toolbar-btn d-none" id="cancelCropBtn" onclick="cancelCrop()" title="Cancel Crop">
+                <i class="fas fa-times"></i>
+                <span>Cancel</span>
+            </button>
+            <button class="toolbar-btn" onclick="downloadImage('PNG')" id="downloadBtn" disabled title="Download">
+                <i class="fas fa-download"></i>
+            </button>
+            <button class="toolbar-btn" onclick="saveProject()" title="Save Project">
+                <i class="fas fa-save"></i>
+            </button>
+        </div>
+    </div>
 
-    <div class="container mt-4">
-        <div class="row">
-            <!-- Upload Section -->
-            <div class="col-md-4">
-                <div class="card">
-                    <div class="card-header">
-                        <h5><i class="fas fa-upload me-2"></i>Upload Image</h5>
-                    </div>
-                    <div class="card-body">
-                        <div class="mb-3">
-                            <input type="file" class="form-control" id="imageUpload" accept=".png,.jpg,.jpeg" onchange="autoUpload()">
-                            <div class="form-text">Auto-upload enabled. Max size: 10MB. Formats: PNG, JPG, JPEG</div>
-                        </div>
-                        <div class="upload-zone" id="uploadZone" onclick="document.getElementById('imageUpload').click()">
-                            <i class="fas fa-cloud-upload-alt fa-3x text-muted mb-3"></i>
-                            <p class="text-muted">Click to select, drag & drop, or paste (Ctrl+V) images</p>
-                        </div>
-                        <div class="mt-3">
-                            <div class="progress d-none" id="uploadProgress">
-                                <div class="progress-bar" role="progressbar" style="width: 0%"></div>
-                            </div>
-                            <div class="alert alert-info d-none" id="uploadStatus"></div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Current Image Info -->
-                <div class="card mt-3 d-none" id="imageInfo">
-                    <div class="card-header">
-                        <h5><i class="fas fa-info-circle me-2"></i>Current Image</h5>
-                    </div>
-                    <div class="card-body">
-                        <p><strong>ID:</strong> <span id="currentImageId"></span></p>
-                        <p><strong>File:</strong> <span id="currentFilename"></span></p>
-                        <p><strong>Size:</strong> <span id="currentFileSize"></span></p>
+    <!-- Main Layout -->
+    <div class="main-layout">
+        <!-- Left Tools Panel -->
+        <div class="tools-panel">
+            <div class="panel-header">
+                <h3><i class="fas fa-tools"></i> Tools</h3>
+            </div>
+            
+            <!-- File Operations -->
+            <div class="tool-section">
+                <h4><i class="fas fa-folder-open"></i> File</h4>
+                <div class="tool-group">
+                    <button class="tool-btn primary" onclick="document.getElementById('imageUpload').click()">
+                        <i class="fas fa-upload"></i>
+                        <span>Open Image</span>
+                    </button>
+                    <input type="file" id="imageUpload" accept=".png,.jpg,.jpeg" onchange="autoUpload()" style="display: none;">
+                    <div class="upload-info">
+                        <small>Drag & drop or Ctrl+V to paste</small>
                     </div>
                 </div>
             </div>
 
-            <!-- Processing Tools -->
-            <div class="col-md-4">
-                <div class="card">
-                    <div class="card-header">
-                        <h5><i class="fas fa-tools me-2"></i>Processing Tools</h5>
+            <!-- Selection Tools -->
+            <div class="tool-section">
+                <h4><i class="fas fa-mouse-pointer"></i> Selection</h4>
+                <div class="tool-group">
+                    <button class="tool-btn" onclick="selectTool('move')" title="Move Tool (V)">
+                        <i class="fas fa-arrows-alt"></i>
+                        <span>Move</span>
+                    </button>
+                    <button class="tool-btn" onclick="selectTool('crop')" title="Crop Tool (C)">
+                        <i class="fas fa-crop"></i>
+                        <span>Crop</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Retouch Tools -->
+            <div class="tool-section">
+                <h4><i class="fas fa-magic"></i> Retouch</h4>
+                <div class="tool-group">
+                    <button class="tool-btn" onclick="removeBackground()" title="Remove Background">
+                        <i class="fas fa-cut"></i>
+                        <span>Remove BG</span>
+                    </button>
+                    <button class="tool-btn" onclick="autoEnhance()" title="Auto Enhance">
+                        <i class="fas fa-wand-magic-sparkles"></i>
+                        <span>Auto Enhance</span>
+                    </button>
+                    <button class="tool-btn" onclick="upscaleImage()" title="Upscale">
+                        <i class="fas fa-expand"></i>
+                        <span>Upscale</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Adjustment Tools -->
+            <div class="tool-section">
+                <h4><i class="fas fa-sliders"></i> Adjustments</h4>
+                <div class="tool-group">
+                    <div class="adjustment-control">
+                        <label>Brightness</label>
+                        <input type="range" id="brightness" min="0.1" max="3" step="0.1" value="1" oninput="updateAdjustment('brightness')">
+                        <span id="brightnessValue">1.0</span>
                     </div>
-                    <div class="card-body">
-                        <!-- Background Removal -->
-                        <div class="mb-3">
-                            <h6><i class="fas fa-cut me-2"></i>Background</h6>
-                            <div class="btn-group d-flex" role="group">
-                                <button class="btn btn-outline-primary" onclick="removeBackground()">
-                                    Remove BG
-                                </button>
-                                <button class="btn btn-outline-secondary" onclick="showColorPicker()">
-                                    Add Color
-                                </button>
-                            </div>
-                            <div class="mt-2 d-none" id="colorPicker">
-                                <div class="input-group">
-                                    <input type="color" class="form-control form-control-color" id="bgColor" value="#ffffff">
-                                    <button class="btn btn-outline-secondary" onclick="addBackgroundColor()">Apply</button>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Live Enhancement -->
-                        <div class="mb-3">
-                            <h6><i class="fas fa-adjust me-2"></i>Live Enhancement</h6>
-                            <div class="row mb-2">
-                                <div class="col-6">
-                                    <label class="form-label">Brightness: <span id="brightnessValue">1.0</span></label>
-                                    <input type="range" class="form-range" id="brightness" min="0.1" max="3" step="0.1" value="1" oninput="livePreview()">
-                                </div>
-                                <div class="col-6">
-                                    <label class="form-label">Contrast: <span id="contrastValue">1.0</span></label>
-                                    <input type="range" class="form-range" id="contrast" min="0.1" max="3" step="0.1" value="1" oninput="livePreview()">
-                                </div>
-                            </div>
-                            <div class="row mb-2">
-                                <div class="col-6">
-                                    <label class="form-label">Sharpness: <span id="sharpnessValue">1.0</span></label>
-                                    <input type="range" class="form-range" id="sharpness" min="0.1" max="3" step="0.1" value="1" oninput="livePreview()">
-                                </div>
-                                <div class="col-6">
-                                    <label class="form-label">Saturation: <span id="saturationValue">1.0</span></label>
-                                    <input type="range" class="form-range" id="saturation" min="0.1" max="3" step="0.1" value="1" oninput="livePreview()">
-                                </div>
-                            </div>
-                            <div class="row">
-                                <div class="col-6">
-                                    <button class="btn btn-outline-primary w-100" onclick="applyLiveEnhancement()">
-                                        Apply Changes
-                                    </button>
-                                </div>
-                                <div class="col-6">
-                                    <button class="btn btn-outline-secondary w-100" onclick="resetEnhancement()">
-                                        Reset
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Filters -->
-                        <div class="mb-3">
-                            <h6><i class="fas fa-filter me-2"></i>Filters</h6>
-                            <select class="form-select" id="filterType">
-                                <option value="">Select Filter</option>
-                                <option value="grayscale">Grayscale</option>
-                                <option value="sepia">Sepia</option>
-                                <option value="blur">Blur</option>
-                                <option value="sharpen">Sharpen</option>
-                                <option value="gaussian_blur">Gaussian Blur</option>
-                            </select>
-                            <button class="btn btn-outline-primary w-100 mt-2" onclick="applyFilter()">
-                                Apply Filter
-                            </button>
-                        </div>
-
-                        <!-- Resize -->
-                        <div class="mb-3">
-                            <h6><i class="fas fa-expand-arrows-alt me-2"></i>Resize</h6>
-                            <div class="row mb-2">
-                                <div class="col-4">
-                                    <input type="number" class="form-control" id="resizeWidth" placeholder="Width">
-                                </div>
-                                <div class="col-4">
-                                    <input type="number" class="form-control" id="resizeHeight" placeholder="Height">
-                                </div>
-                                <div class="col-4">
-                                    <select class="form-select" id="sizeUnit">
-                                        <option value="pixels">Pixels</option>
-                                        <option value="inches">Inches</option>
-                                        <option value="cm">CM</option>
-                                        <option value="percent">%</option>
-                                    </select>
-                                </div>
-                            </div>
-                            <div class="row">
-                                <div class="col-6">
-                                    <button class="btn btn-outline-primary w-100" onclick="resizeImage()">
-                                        Resize
-                                    </button>
-                                </div>
-                                <div class="col-6">
-                                    <button class="btn btn-outline-info w-100" onclick="autoEnhance()">
-                                        Auto Enhance
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="row mt-2">
-                                <div class="col-12">
-                                    <button class="btn btn-outline-success w-100" onclick="upscaleImage()">
-                                        <i class="fas fa-expand me-2"></i>Quality Upscaler (50KB → 1MB)
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Transform -->
-                        <div class="mb-3">
-                            <h6><i class="fas fa-sync me-2"></i>Transform</h6>
-                            <div class="row">
-                                <div class="col-4">
-                                    <button class="btn btn-outline-secondary w-100" onclick="flipHorizontal()">
-                                        <i class="fas fa-arrows-alt-h"></i>
-                                    </button>
-                                </div>
-                                <div class="col-4">
-                                    <button class="btn btn-outline-secondary w-100" onclick="flipVertical()">
-                                        <i class="fas fa-arrows-alt-v"></i>
-                                    </button>
-                                </div>
-                                <div class="col-4">
-                                    <input type="number" class="form-control" id="rotateAngle" placeholder="Angle">
-                                </div>
-                            </div>
-                            <button class="btn btn-outline-primary w-100 mt-2" onclick="rotateImage()">
-                                Apply Transform
-                            </button>
-                        </div>
+                    <div class="adjustment-control">
+                        <label>Contrast</label>
+                        <input type="range" id="contrast" min="0.1" max="3" step="0.1" value="1" oninput="updateAdjustment('contrast')">
+                        <span id="contrastValue">1.0</span>
+                    </div>
+                    <div class="adjustment-control">
+                        <label>Saturation</label>
+                        <input type="range" id="saturation" min="0.1" max="3" step="0.1" value="1" oninput="updateAdjustment('saturation')">
+                        <span id="saturationValue">1.0</span>
+                    </div>
+                    <div class="adjustment-control">
+                        <label>Sharpness</label>
+                        <input type="range" id="sharpness" min="0.1" max="3" step="0.1" value="1" oninput="updateAdjustment('sharpness')">
+                        <span id="sharpnessValue">1.0</span>
+                    </div>
+                    <div class="adjustment-buttons">
+                        <button class="tool-btn small" onclick="applyLiveEnhancement()">Apply</button>
+                        <button class="tool-btn small secondary" onclick="resetEnhancement()">Reset</button>
                     </div>
                 </div>
             </div>
 
-            <!-- Preview and Download -->
-            <div class="col-md-4">
-                <!-- Undo/Redo Controls -->
-                <div class="card">
-                    <div class="card-header">
-                        <h5><i class="fas fa-history me-2"></i>History Controls</h5>
+            <!-- Filter Tools -->
+            <div class="tool-section">
+                <h4><i class="fas fa-filter"></i> Filters</h4>
+                <div class="tool-group">
+                    <select class="filter-select" id="filterType">
+                        <option value="">Select Filter</option>
+                        <option value="grayscale">Grayscale</option>
+                        <option value="sepia">Sepia</option>
+                        <option value="blur">Blur</option>
+                        <option value="sharpen">Sharpen</option>
+                        <option value="gaussian_blur">Gaussian Blur</option>
+                    </select>
+                    <button class="tool-btn" onclick="applyFilter()">
+                        <i class="fas fa-magic"></i>
+                        <span>Apply Filter</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Transform Tools -->
+            <div class="tool-section">
+                <h4><i class="fas fa-sync"></i> Transform</h4>
+                <div class="tool-group">
+                    <div class="transform-controls">
+                        <button class="tool-btn small" onclick="flipHorizontal()" title="Flip Horizontal">
+                            <i class="fas fa-arrows-alt-h"></i>
+                        </button>
+                        <button class="tool-btn small" onclick="flipVertical()" title="Flip Vertical">
+                            <i class="fas fa-arrows-alt-v"></i>
+                        </button>
+                        <button class="tool-btn small" onclick="rotateLeft()" title="Rotate Left">
+                            <i class="fas fa-undo"></i>
+                        </button>
+                        <button class="tool-btn small" onclick="rotateRight()" title="Rotate Right">
+                            <i class="fas fa-redo"></i>
+                        </button>
                     </div>
-                    <div class="card-body">
-                        <div class="row">
-                            <div class="col-6">
-                                <button class="btn btn-outline-secondary w-100" onclick="undoAction()" id="undoBtn" disabled>
-                                    <i class="fas fa-undo me-2"></i>Undo (Ctrl+Z)
-                                </button>
-                            </div>
-                            <div class="col-6">
-                                <button class="btn btn-outline-secondary w-100" onclick="redoAction()" id="redoBtn" disabled>
-                                    <i class="fas fa-redo me-2"></i>Redo (Ctrl+Y)
-                                </button>
-                            </div>
-                        </div>
+                    <div class="rotate-control">
+                        <label>Rotate Angle</label>
+                        <input type="number" id="rotateAngle" placeholder="0" min="-180" max="180">
+                        <button class="tool-btn small" onclick="rotateImage()">Apply</button>
                     </div>
                 </div>
+            </div>
 
-                <!-- Preview -->
-                <div class="card mt-3">
-                    <div class="card-header">
-                        <h5><i class="fas fa-eye me-2"></i>Live Preview</h5>
+            <!-- Text Tool -->
+            <div class="tool-section">
+                <h4><i class="fas fa-font"></i> Text</h4>
+                <div class="tool-group">
+                    <input type="text" class="text-input" id="overlayText" placeholder="Enter text">
+                    <div class="text-controls">
+                        <input type="number" id="fontSize" value="20" placeholder="Size" min="8" max="200">
+                        <input type="color" id="textColor" value="#000000">
                     </div>
-                    <div class="card-body text-center">
-                        <div id="imagePreview" class="mb-3">
-                            <div class="text-muted">
-                                <i class="fas fa-image fa-3x"></i>
-                                <p class="mt-2">No image uploaded</p>
-                            </div>
-                        </div>
-                        <div class="d-grid gap-2">
-                            <button class="btn btn-success" onclick="downloadImage('PNG')" disabled id="downloadBtn">
-                                <i class="fas fa-download me-2"></i>Download PNG
-                            </button>
-                            <button class="btn btn-outline-success" onclick="downloadImage('JPG')" disabled id="downloadJpgBtn">
-                                <i class="fas fa-download me-2"></i>Download JPG
-                            </button>
-                            <button class="btn btn-outline-info" onclick="refreshPreview()" disabled id="previewBtn">
-                                <i class="fas fa-refresh me-2"></i>Refresh Preview
-                            </button>
-                        </div>
-                    </div>
+                    <button class="tool-btn" onclick="addTextOverlay()">
+                        <i class="fas fa-plus"></i>
+                        <span>Add Text</span>
+                    </button>
                 </div>
+            </div>
 
-                <!-- Text Overlay -->
-                <div class="card mt-3">
-                    <div class="card-header">
-                        <h5><i class="fas fa-font me-2"></i>Text Overlay</h5>
-                    </div>
-                    <div class="card-body">
-                        <div class="mb-2">
-                            <input type="text" class="form-control" id="overlayText" placeholder="Enter text">
-                        </div>
-                        <div class="row mb-2">
-                            <div class="col-6">
-                                <input type="number" class="form-control" id="textX" placeholder="X position">
-                            </div>
-                            <div class="col-6">
-                                <input type="number" class="form-control" id="textY" placeholder="Y position">
-                            </div>
-                        </div>
-                        <div class="row mb-2">
-                            <div class="col-6">
-                                <input type="number" class="form-control" id="fontSize" value="20" placeholder="Font size">
-                            </div>
-                            <div class="col-6">
-                                <input type="color" class="form-control form-control-color" id="textColor" value="#000000">
-                            </div>
-                        </div>
-                        <button class="btn btn-outline-primary w-100" onclick="addTextOverlay()">
-                            Add Text
+            <!-- Background Tools -->
+            <div class="tool-section">
+                <h4><i class="fas fa-fill-drip"></i> Background</h4>
+                <div class="tool-group">
+                    <div class="bg-controls">
+                        <input type="color" id="bgColor" value="#ffffff">
+                        <button class="tool-btn" onclick="addBackgroundColor()">
+                            <i class="fas fa-fill-drip"></i>
+                            <span>Set Color</span>
                         </button>
                     </div>
                 </div>
+            </div>
+        </div>
 
-                <!-- Layer System -->
-                <div class="card mt-3">
-                    <div class="card-header">
-                        <h5><i class="fas fa-layer-group me-2"></i>Layers</h5>
+        <!-- Center Canvas Area -->
+        <div class="canvas-area">
+            <div class="canvas-container">
+                <div id="imagePreview" class="canvas-preview">
+                    <div class="canvas-placeholder">
+                        <i class="fas fa-image fa-4x"></i>
+                        <h3>No Image Loaded</h3>
+                        <p>Open an image to start editing</p>
+                        <button class="tool-btn primary" onclick="document.getElementById('imageUpload').click()">
+                            <i class="fas fa-upload"></i>
+                            <span>Open Image</span>
+                        </button>
                     </div>
-                    <div class="card-body">
-                        <div id="layersList" class="layer-list">
-                            <div class="text-muted text-center">
-                                <i class="fas fa-layers fa-2x"></i>
-                                <p class="mt-2">No layers yet</p>
-                            </div>
-                        </div>
-                        <div class="mt-2">
-                            <button class="btn btn-outline-secondary btn-sm w-100" onclick="clearAllLayers()">
-                                <i class="fas fa-trash me-2"></i>Clear All Layers
-                            </button>
-                        </div>
+                </div>
+                <div class="canvas-overlay" id="canvasOverlay"></div>
+
+                <!-- Crop Controls -->
+                <div id="cropControls" class="crop-controls d-none">
+                    <div id="cropBox" class="crop-box">
+                        <div class="crop-handle" id="handle-nw"></div>
+                        <div class="crop-handle" id="handle-ne"></div>
+                        <div class="crop-handle" id="handle-sw"></div>
+                        <div class="crop-handle" id="handle-se"></div>
                     </div>
+                </div>
+            </div>
+            
+            <!-- Canvas Status Bar -->
+            <div class="canvas-status">
+                <div class="status-left">
+                    <span id="imageInfo">No image</span>
+                </div>
+                <div class="status-center">
+                    <span id="canvasSize">0 x 0</span>
+                </div>
+                <div class="status-right">
+                    <span id="zoomLevel">100%</span>
                 </div>
             </div>
         </div>
 
-        <!-- Processing Status -->
-        <div class="row mt-4">
-            <div class="col-12">
+        <!-- Right Layers Panel -->
+        <div class="layers-panel">
+            <div class="panel-header">
+                <h3><i class="fas fa-layer-group"></i> Layers</h3>
+                <div class="panel-controls">
+                    <button class="panel-btn" onclick="addNewLayer()" title="Add Layer">
+                        <i class="fas fa-plus"></i>
+                    </button>
+                    <button class="panel-btn" onclick="deleteLayer()" title="Delete Layer">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </div>
+            </div>
+            
+            <div class="layers-list" id="layersList">
+                <div class="layer-placeholder">
+                    <i class="fas fa-layers fa-2x"></i>
+                    <p>No layers yet</p>
+                </div>
+            </div>
+
+            <!-- History Panel -->
+            <div class="history-section">
+                <h4><i class="fas fa-history"></i> History</h4>
+                <div class="history-controls">
+                    <button class="tool-btn small" onclick="undoAction()" id="undoBtn" disabled>
+                        <i class="fas fa-undo"></i>
+                        <span>Undo</span>
+                    </button>
+                    <button class="tool-btn small" onclick="redoAction()" id="redoBtn" disabled>
+                        <i class="fas fa-redo"></i>
+                        <span>Redo</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Processing Status -->
+            <div class="status-section">
                 <div class="alert alert-info d-none" id="processingStatus">
-                    <i class="fas fa-spinner fa-spin me-2"></i>Processing...
+                    <i class="fas fa-spinner fa-spin"></i> Processing...
                 </div>
                 <div class="alert alert-success d-none" id="successStatus"></div>
                 <div class="alert alert-danger d-none" id="errorStatus"></div>
@@ -315,7 +301,14 @@
         </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- Progress Bar -->
+    <div class="progress-container d-none" id="uploadProgress">
+        <div class="progress-bar">
+            <div class="progress-fill" style="width: 0%"></div>
+        </div>
+        <div class="progress-text">Uploading...</div>
+    </div>
+
     <script src="{{ url_for('static', filename='app_advanced.js') }}"></script>
 </body>
 </html>
