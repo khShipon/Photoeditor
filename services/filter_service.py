@@ -42,11 +42,7 @@ def apply_filter(input_path, filter_type, image_id):
             else:
                 raise ValueError(f"Unknown filter type: {filter_type}")
             
-            # Save filtered image
-            output_path = os.path.join('processed', f"{image_id}_filtered_{filter_type}.png")
-            filtered_img.save(output_path, 'PNG')
-            
-            return output_path
+            return filtered_img
             
     except Exception as e:
         raise Exception(f"Filter application failed: {str(e)}")
@@ -102,11 +98,7 @@ def apply_vintage_filter(input_path, image_id):
             # Add slight blur for softness
             vintage = vintage.filter(ImageFilter.GaussianBlur(radius=0.5))
             
-            # Save vintage image
-            output_path = os.path.join('processed', f"{image_id}_vintage.png")
-            vintage.save(output_path, 'PNG')
-            
-            return output_path
+            return vintage
             
     except Exception as e:
         raise Exception(f"Vintage filter failed: {str(e)}")
@@ -135,11 +127,7 @@ def apply_custom_filter(input_path, filter_params, image_id):
             if 'blur' in filter_params:
                 filtered = filtered.filter(ImageFilter.GaussianBlur(radius=filter_params['blur']))
             
-            # Save custom filtered image
-            output_path = os.path.join('processed', f"{image_id}_custom.png")
-            filtered.save(output_path, 'PNG')
-            
-            return output_path
+            return filtered
             
     except Exception as e:
         raise Exception(f"Custom filter failed: {str(e)}")

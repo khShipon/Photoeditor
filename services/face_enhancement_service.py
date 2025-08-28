@@ -144,9 +144,7 @@ class FaceEnhancer:
                 # Apply subtle background enhancement
                 enhanced = self._enhance_background(enhanced)
                 
-                # Save result
-                enhanced.save(output_path, 'PNG')
-                return output_path
+                return enhanced
                 
         except Exception as e:
             print(f"Face enhancement error: {str(e)}")
@@ -227,9 +225,7 @@ class FaceEnhancer:
                     sharpness_enhancer = ImageEnhance.Sharpness(enhanced)
                     enhanced = sharpness_enhancer.enhance(1.1)
                 
-                # Save result
-                enhanced.save(output_path, 'PNG')
-                return output_path
+                return enhanced
                 
         except Exception as e:
             print(f"General enhancement error: {str(e)}")

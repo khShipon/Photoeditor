@@ -33,11 +33,7 @@ def add_text_overlay(input_path, text, x, y, font_size, color, font_style, image
             else:
                 draw.text((x, y), text, fill=color)
             
-            # Save image with text
-            output_path = os.path.join('processed', f"{image_id}_with_text.png")
-            img_with_text.save(output_path, 'PNG')
-            
-            return output_path
+            return img_with_text
             
     except Exception as e:
         raise Exception(f"Text overlay failed: {str(e)}")
@@ -115,11 +111,7 @@ def add_text_with_outline(input_path, text, x, y, font_size, text_color, outline
             # Draw main text
             draw.text((x, y), text, fill=text_color, font=font)
             
-            # Save image
-            output_path = os.path.join('processed', f"{image_id}_text_outline.png")
-            img_with_text.save(output_path, 'PNG')
-            
-            return output_path
+            return img_with_text
             
     except Exception as e:
         raise Exception(f"Text with outline failed: {str(e)}")
@@ -151,11 +143,7 @@ def add_text_with_shadow(input_path, text, x, y, font_size, text_color, shadow_c
             # Draw main text
             draw.text((x, y), text, fill=text_color, font=font)
             
-            # Save image
-            output_path = os.path.join('processed', f"{image_id}_text_shadow.png")
-            img_with_text.save(output_path, 'PNG')
-            
-            return output_path
+            return img_with_text
             
     except Exception as e:
         raise Exception(f"Text with shadow failed: {str(e)}")

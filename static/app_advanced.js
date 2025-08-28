@@ -1,6 +1,4 @@
-// Advanced AI Photo Editor with all requested features
-console.log('app_advanced.js loaded');
-// Global variables for advanced functionality
+// Advanced AI Photo Editor with streamlined image processing
 let currentImageId = null;
 let currentFilename = null;
 let undoStack = [];
@@ -9,8 +7,6 @@ let layers = [];
 let originalImageData = null;
 let livePreviewTimer = null;
 let currentTool = 'move';
-
-// Crop tool variables
 let cropControls = null;
 let cropBox = null;
 let isCropping = false;
@@ -18,12 +14,9 @@ let isResizing = false;
 let isDragging = false;
 let cropStartX, cropStartY, cropStartWidth, cropStartHeight;
 let resizeHandle = null;
-
-// Globals for Move Tool
 let isMovingLayer = false;
 let activeLayerElement = null;
 let layerOffsetX, layerOffsetY;
-
 let currentEnhancementValues = {
     brightness: 1.0,
     contrast: 1.0,
@@ -31,31 +24,256 @@ let currentEnhancementValues = {
     saturation: 1.0
 };
 
-// Initialize the application
 document.addEventListener('DOMContentLoaded', function() {
-    console.log('Advanced AI Photo Editor initialized');
-    
-    // Setup auto-upload functionality
     setupAutoUpload();
-    
-    // Setup drag and drop functionality
     setupDragAndDrop();
-    
-    // Setup paste functionality
     setupPasteFunctionality();
-    
-    // Setup keyboard shortcuts for undo/redo
     setupKeyboardShortcuts();
-    
-    // Load saved layers from localStorage
     loadLayersFromStorage();
-    
-    // Initialize enhancement value displays
     updateEnhancementDisplays();
-
-    // Force hide progress on page load
     hideProgress();
 });
+
+// Helper to handle image responses and save to local storage if needed
+async function handleImageResponse(response, options = {}) {
+    // options: { action, filename, onSuccess, onError }
+    if (response.ok) {
+        const contentType = response.headers.get('Content-Type');
+        if (contentType && contentType.startsWith('image/')) {
+            // Save image to user's local storage
+            const blob = await response.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = options.filename || 'processed_image.png';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+            if (typeof options.onSuccess === 'function') options.onSuccess();
+        } else {
+            // Assume JSON response
+            const result = await response.json();
+            if (result.success) {
+                if (typeof options.onSuccess === 'function') options.onSuccess(result);
+            } else {
+                if (typeof options.onError === 'function') options.onError(result.error);
+            }
+        }
+    } else {
+        if (typeof options.onError === 'function') options.onError('Request failed: ' + response.status);
+    }
+}
+
+// --- Refactored Processing Functions ---
+
+async function applyCrop() {
+    if (!isCropping || !cropBox) return;
+    const previewImg = document.getElementById('imagePreview').querySelector('img');
+    if (!previewImg) {
+        showError('Cannot apply crop: No image found.');
+        return;
+    }
+    const originalWidth = parseInt(previewImg.dataset.originalWidth, 10);
+    const originalHeight = parseInt(previewImg.dataset.originalHeight, 10);
+    const previewWidth = previewImg.clientWidth;
+    const previewHeight = previewImg.clientHeight;
+    const scaleX = originalWidth / previewWidth;
+    const scaleY = originalHeight / previewHeight;
+    const cropX = Math.round(cropBox.offsetLeft * scaleX);
+    const cropY = Math.round(cropBox.offsetTop * scaleY);
+    const cropWidth = Math.round(cropBox.offsetWidth * scaleX);
+    const cropHeight = Math.round(cropBox.offsetHeight * scaleY);
+    const cropData = {
+        image_id: currentImageId,
+        x: cropX,
+        y: cropY,
+        width: cropWidth,
+        height: cropHeight
+    };
+    showProcessing('Cropping image...');
+    const response = await fetch('/crop', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(cropData)
+    });
+    await handleImageResponse(response, {
+        action: 'crop',
+        filename: 'cropped_image.png',
+        onSuccess: () => {
+            showSuccess('Image cropped and saved!');
+            cleanupCropTool();
+            selectTool('move');
+            loadPreview();
+        },
+        onError: showError
+    });
+}
+
+async function resizeImage() {
+    if (!currentImageId) { showError('Please upload an image first.'); return; }
+    const width = document.getElementById('resizeWidth').value;
+    const height = document.getElementById('resizeHeight').value;
+    const unit = document.getElementById('sizeUnit').value;
+    if (!width && !height) { showError('Please provide at least one dimension (width or height).'); return; }
+    showProcessing('Resizing image...');
+    const requestData = { image_id: currentImageId, unit: unit };
+    if (width) requestData.width = parseFloat(width);
+    if (height) requestData.height = parseFloat(height);
+    const response = await fetch('/resize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(requestData)
+    });
+    await handleImageResponse(response, {
+        action: 'resize',
+        filename: 'resized_image.png',
+        onSuccess: () => {
+            showSuccess('Image resized and saved!');
+            loadPreview();
+        },
+        onError: showError
+    });
+}
+
+async function enhanceImage() {
+    if (!currentImageId) { showError('Please upload an image first.'); return; }
+    const brightness = parseFloat(document.getElementById('brightness').value);
+    const contrast = parseFloat(document.getElementById('contrast').value);
+    const sharpness = parseFloat(document.getElementById('sharpness').value);
+    const saturation = parseFloat(document.getElementById('saturation').value);
+    showProcessing('Enhancing image...');
+    const response = await fetch('/enhance', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            image_id: currentImageId,
+            brightness, contrast, sharpness, saturation
+        })
+    });
+    await handleImageResponse(response, {
+        action: 'enhance',
+        filename: 'enhanced_image.png',
+        onSuccess: () => {
+            showSuccess('Image enhanced and saved!');
+            loadPreview();
+        },
+        onError: showError
+    });
+}
+
+async function upscaleImage() {
+    if (!currentImageId) { showError('Please upload an image first.'); return; }
+    showProcessing('Upscaling image quality...');
+    const response = await fetch('/upscale', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image_id: currentImageId })
+    });
+    await handleImageResponse(response, {
+        action: 'upscale',
+        filename: 'upscaled_image.png',
+        onSuccess: () => {
+            showSuccess('Image upscaled and saved!');
+            loadPreview();
+        },
+        onError: showError
+    });
+}
+
+async function transformImage(flipH = false, flipV = false, angle = 0) {
+    if (!currentImageId) { showError('Please upload an image first.'); return; }
+    showProcessing('Transforming image...');
+    const response = await fetch('/transform', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            image_id: currentImageId,
+            flip_horizontal: flipH,
+            flip_vertical: flipV,
+            rotate_angle: angle
+        })
+    });
+    await handleImageResponse(response, {
+        action: 'transform',
+        filename: 'transformed_image.png',
+        onSuccess: () => {
+            showSuccess('Image transformed and saved!');
+            loadPreview();
+        },
+        onError: showError
+    });
+}
+
+async function applyFilter() {
+    if (!currentImageId) { showError('Please upload an image first.'); return; }
+    const filterType = document.getElementById('filterType').value;
+    if (!filterType) { showError('Please select a filter type.'); return; }
+    showProcessing('Applying filter...');
+    const response = await fetch('/apply-filter', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image_id: currentImageId, filter_type: filterType })
+    });
+    await handleImageResponse(response, {
+        action: 'filter',
+        filename: `filtered_${filterType}.png`,
+        onSuccess: () => {
+            showSuccess('Filter applied and image saved!');
+            loadPreview();
+        },
+        onError: showError
+    });
+}
+
+async function addTextOverlay() {
+    if (!currentImageId) { showError('Please upload an image first.'); return; }
+    const text = document.getElementById('overlayText').value;
+    const x = parseInt(document.getElementById('textX').value) || 50;
+    const y = parseInt(document.getElementById('textY').value) || 50;
+    const fontSize = parseInt(document.getElementById('fontSize').value) || 20;
+    const color = document.getElementById('textColor').value;
+    if (!text.trim()) { showError('Please enter text to overlay.'); return; }
+    showProcessing('Adding text overlay...');
+    const response = await fetch('/add-text', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            image_id: currentImageId,
+            text, x, y, font_size: fontSize, color
+        })
+    });
+    await handleImageResponse(response, {
+        action: 'text_overlay',
+        filename: 'text_overlay.png',
+        onSuccess: () => {
+            showSuccess('Text overlay added and image saved!');
+            loadPreview();
+        },
+        onError: showError
+    });
+}
+
+async function applyLayerPositioning() {
+    if (!currentImageId) { showError('No current image ID, skipping layer positioning'); return; }
+    showProcessing('Applying layer positioning...');
+    const response = await fetch('/apply-layers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image_id: currentImageId, layers: layers })
+    });
+    await handleImageResponse(response, {
+        action: 'apply_layers',
+        filename: 'layered_image.png',
+        onSuccess: () => {
+            showSuccess('Layer positioning applied and image saved!');
+            loadPreview();
+        },
+        onError: showError
+    });
+}
+
+// ...existing code for UI, upload, drag/drop, paste, undo/redo, etc. remains unchanged...
 
 // 1. AUTO-UPLOAD FUNCTIONALITY
 function setupAutoUpload() {
@@ -1507,20 +1725,41 @@ async function autoEnhance() {
             })
         });
         
-        const result = await response.json();
-        
-        if (result.success) {
+        if (response.ok) {
+            const blob = await response.blob();
+            const url = URL.createObjectURL(blob);
+
+            const previewDiv = document.getElementById('imagePreview');
+            const img = previewDiv.querySelector('img');
+            if (img) {
+                img.src = url;
+            }
+
             // Add layer for the enhanced image
             addLayer('auto-enhance', 'Face-Enhanced Auto');
             
             // Save to history before updating preview
             saveToHistory('auto-enhance', 'Face-enhanced auto-applied', null, {});
             
-            // Load the updated preview
-            await loadPreview();
-            
             showSuccess('Image auto-enhanced with face detection successfully!');
+
+            // Update download button
+            const downloadBtn = document.getElementById('downloadBtn');
+            if (downloadBtn) {
+                downloadBtn.onclick = () => {
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'enhanced_image.png';
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                };
+                downloadBtn.disabled = false;
+            }
+
         } else {
+            const result = await response.json();
             showError(result.error || 'Auto enhancement failed');
         }
     } catch (error) {

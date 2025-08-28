@@ -48,12 +48,6 @@ def apply_layer_positioning(input_path, layers, image_id):
                         # Composite the text overlay onto the image
                         result = Image.alpha_composite(result, txt_overlay)
             
-            # Save the result
-            processed_dir = os.path.abspath('processed')
-            os.makedirs(processed_dir, exist_ok=True)
-            output_path = os.path.join(processed_dir, f"{image_id}_layered.png")
-            result.convert('RGB').save(output_path, 'PNG')
-            
-            return output_path
+            return result
     except Exception as e:
         raise Exception(f"Layer positioning failed: {str(e)}")

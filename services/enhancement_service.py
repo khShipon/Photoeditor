@@ -27,11 +27,7 @@ def enhance_image(input_path, brightness, contrast, sharpness, saturation, image
                 enhancer = ImageEnhance.Color(enhanced)
                 enhanced = enhancer.enhance(saturation)
             
-            # Save enhanced image
-            output_path = os.path.join('processed', f"{image_id}_enhanced.png")
-            enhanced.save(output_path, 'PNG')
-            
-            return output_path
+            return enhanced
             
     except Exception as e:
         raise Exception(f"Image enhancement failed: {str(e)}")
@@ -46,8 +42,7 @@ def auto_enhance_image(input_path, image_id):
         face_enhancer = FaceEnhancer()
         
         # Use face-aware enhancement
-        output_path = os.path.join('processed', f"{image_id}_auto_enhanced.png")
-        return face_enhancer.enhance_faces(input_path, output_path, image_id)
+        return face_enhancer.enhance_faces(input_path, None, image_id)
             
     except Exception as e:
         # Fallback to basic enhancement if face enhancement fails
@@ -62,11 +57,7 @@ def auto_enhance_image(input_path, image_id):
                 # Auto equalize (histogram equalization)
                 # enhanced = ImageOps.equalize(enhanced)
                 
-                # Save enhanced image
-                output_path = os.path.join('processed', f"{image_id}_auto_enhanced.png")
-                enhanced.save(output_path, 'PNG')
-                
-                return output_path
+                return enhanced
                 
         except Exception as fallback_error:
             raise Exception(f"Auto enhancement failed: {str(e)}. Fallback also failed: {str(fallback_error)}")
@@ -91,11 +82,7 @@ def adjust_levels(input_path, shadows, midtones, highlights, image_id):
             # Convert back to PIL Image
             adjusted_img = Image.fromarray((adjusted * 255).astype(np.uint8))
             
-            # Save adjusted image
-            output_path = os.path.join('processed', f"{image_id}_levels.png")
-            adjusted_img.save(output_path, 'PNG')
-            
-            return output_path
+            return adjusted_img
             
     except Exception as e:
         raise Exception(f"Level adjustment failed: {str(e)}")

@@ -1,11 +1,12 @@
-from flask import Blueprint, request, jsonify
-from services.image_service import crop_image, resize_image, transform_image, resize_image_with_units
+from flask import Blueprint, request, jsonify, send_file
+from services.image_service import crop_image, resize_image, transform_image, resize_image_with_units, upscale_image_quality
 from services.enhancement_service import enhance_image
 from services.filter_service import apply_filter
 from services.text_service import add_text_overlay
 from services.layer_service import apply_layer_positioning
 from utils.rate_limiter import limiter
 import os
+import io
 
 processing_bp = Blueprint('processing', __name__)
 
@@ -35,13 +36,14 @@ def crop():
             return jsonify({'error': 'Image not found'}), 404
         
         # Crop image
-        output_path = crop_image(input_path, x, y, width, height, image_id)
+        cropped_image = crop_image(input_path, x, y, width, height, image_id)
         
-        return jsonify({
-            'success': True,
-            'output_path': output_path,
-            'image_id': image_id
-        }), 200
+        # Save cropped image to a byte stream
+        img_io = io.BytesIO()
+        cropped_image.save(img_io, 'PNG')
+        img_io.seek(0)
+        
+        return send_file(img_io, mimetype='image/png')
         
     except Exception as e:
         return jsonify({'error': f'Cropping failed: {str(e)}'}), 500
@@ -83,13 +85,14 @@ def resize():
             return jsonify({'error': 'Image not found'}), 404
         
         # Resize image with units
-        output_path = resize_image_with_units(input_path, width, height, unit, image_id)
+        resized_image = resize_image_with_units(input_path, width, height, unit, image_id)
         
-        return jsonify({
-            'success': True,
-            'output_path': output_path,
-            'image_id': image_id
-        }), 200
+        # Save resized image to a byte stream
+        img_io = io.BytesIO()
+        resized_image.save(img_io, 'PNG')
+        img_io.seek(0)
+        
+        return send_file(img_io, mimetype='image/png')
         
     except Exception as e:
         return jsonify({'error': f'Resizing failed: {str(e)}'}), 500
@@ -122,13 +125,14 @@ def enhance():
             return jsonify({'error': 'Image not found'}), 404
         
         # Enhance image
-        output_path = enhance_image(input_path, brightness, contrast, sharpness, saturation, image_id)
+        enhanced_image = enhance_image(input_path, brightness, contrast, sharpness, saturation, image_id)
         
-        return jsonify({
-            'success': True,
-            'output_path': output_path,
-            'image_id': image_id
-        }), 200
+        # Save enhanced image to a byte stream
+        img_io = io.BytesIO()
+        enhanced_image.save(img_io, 'PNG')
+        img_io.seek(0)
+        
+        return send_file(img_io, mimetype='image/png')
         
     except Exception as e:
         return jsonify({'error': f'Enhancement failed: {str(e)}'}), 500
@@ -164,14 +168,15 @@ def auto_enhance():
             return jsonify({'error': 'Image not found'}), 404
         
         # Auto enhance image
-        from services.image_service import auto_enhance_image
-        output_path = auto_enhance_image(input_path, image_id)
+        from services.enhancement_service import auto_enhance_image
+        enhanced_image = auto_enhance_image(input_path, image_id)
         
-        return jsonify({
-            'success': True,
-            'output_path': output_path,
-            'image_id': image_id
-        }), 200
+        # Save enhanced image to a byte stream
+        img_io = io.BytesIO()
+        enhanced_image.save(img_io, 'PNG')
+        img_io.seek(0)
+        
+        return send_file(img_io, mimetype='image/png')
         
     except Exception as e:
         return jsonify({'error': f'Auto enhancement failed: {str(e)}'}), 500
@@ -207,14 +212,14 @@ def upscale():
             return jsonify({'error': 'Image not found'}), 404
         
         # Upscale image
-        from services.image_service import upscale_image_quality
-        output_path = upscale_image_quality(input_path, image_id)
+        upscaled_image = upscale_image_quality(input_path, image_id)
         
-        return jsonify({
-            'success': True,
-            'output_path': output_path,
-            'image_id': image_id
-        }), 200
+        # Save upscaled image to a byte stream
+        img_io = io.BytesIO()
+        upscaled_image.save(img_io, 'PNG')
+        img_io.seek(0)
+        
+        return send_file(img_io, mimetype='image/png')
         
     except Exception as e:
         return jsonify({'error': f'Upscaling failed: {str(e)}'}), 500
@@ -246,13 +251,14 @@ def transform():
             return jsonify({'error': 'Image not found'}), 404
         
         # Transform image
-        output_path = transform_image(input_path, flip_horizontal, flip_vertical, rotate_angle, image_id)
+        transformed_image = transform_image(input_path, flip_horizontal, flip_vertical, rotate_angle, image_id)
         
-        return jsonify({
-            'success': True,
-            'output_path': output_path,
-            'image_id': image_id
-        }), 200
+        # Save transformed image to a byte stream
+        img_io = io.BytesIO()
+        transformed_image.save(img_io, 'PNG')
+        img_io.seek(0)
+        
+        return send_file(img_io, mimetype='image/png')
         
     except Exception as e:
         return jsonify({'error': f'Transformation failed: {str(e)}'}), 500
@@ -282,13 +288,14 @@ def filter_image():
             return jsonify({'error': 'Image not found'}), 404
         
         # Apply filter
-        output_path = apply_filter(input_path, filter_type, image_id)
+        filtered_image = apply_filter(input_path, filter_type, image_id)
         
-        return jsonify({
-            'success': True,
-            'output_path': output_path,
-            'image_id': image_id
-        }), 200
+        # Save filtered image to a byte stream
+        img_io = io.BytesIO()
+        filtered_image.save(img_io, 'PNG')
+        img_io.seek(0)
+        
+        return send_file(img_io, mimetype='image/png')
         
     except Exception as e:
         return jsonify({'error': f'Filter application failed: {str(e)}'}), 500
@@ -323,13 +330,14 @@ def add_text():
             return jsonify({'error': 'Image not found'}), 404
         
         # Add text overlay
-        output_path = add_text_overlay(input_path, text, x, y, font_size, color, font_style, image_id)
+        image_with_text = add_text_overlay(input_path, text, x, y, font_size, color, font_style, image_id)
         
-        return jsonify({
-            'success': True,
-            'output_path': output_path,
-            'image_id': image_id
-        }), 200
+        # Save image with text to a byte stream
+        img_io = io.BytesIO()
+        image_with_text.save(img_io, 'PNG')
+        img_io.seek(0)
+        
+        return send_file(img_io, mimetype='image/png')
         
     except Exception as e:
         return jsonify({'error': f'Text overlay failed: {str(e)}'}), 500
@@ -371,13 +379,14 @@ def apply_layers():
             return jsonify({'error': 'Image not found'}), 404
         
         # Apply layer positioning
-        output_path = apply_layer_positioning(input_path, layers, image_id)
+        layered_image = apply_layer_positioning(input_path, layers, image_id)
         
-        return jsonify({
-            'success': True,
-            'output_path': output_path,
-            'image_id': image_id
-        }), 200
+        # Save layered image to a byte stream
+        img_io = io.BytesIO()
+        layered_image.save(img_io, 'PNG')
+        img_io.seek(0)
+        
+        return send_file(img_io, mimetype='image/png')
         
     except Exception as e:
         return jsonify({'error': f'Layer positioning failed: {str(e)}'}), 500
